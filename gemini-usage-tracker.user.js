@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.6.1
+// @version      2.6.3
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -377,6 +377,33 @@
         return { index, pathPrefix, usagePath, name, email };
     }
 
+    /**
+     * 读侧栏头像下方的套餐徽标（.mavatar-tier-label）。
+     * Google 的 /usage 接口对 Plus 和 Pro 都返回 subscriptionTier=Tier1，
+     * 接口里没有能区分两者的字段，只有这个 DOM 徽标是账号真实套餐：
+     * Plus 账号的面板此前被显示成 Pro（更早还显示成 Free），就是少读了这一处。
+     * 只认侧栏 footer 里的那份，避免账号切换弹层里其他账号的徽标串味。
+     */
+    function detectPlanBadge() {
+        const parseBadge = (txt) => {
+            const s = String(txt || '').replace(/\s+/g, ' ').trim();
+            if (!s || s.length > 24) return null;
+            return parseTier(s);
+        };
+
+        const scoped =
+            document.querySelector('sidenav-mavatar-footer .mavatar-tier-label') ||
+            document.querySelector('.mavatar-footer-left .mavatar-tier-label') ||
+            document.querySelector('sidenav-mavatar [class*="tier-label"]');
+        const scopedTier = parseBadge(scoped?.textContent);
+        if (scopedTier) return scopedTier;
+
+        const fallback = [...document.querySelectorAll('[class*="mavatar-tier-label"]')].find(
+            (n) => !n.closest('[role="dialog"], .cdk-overlay-container'),
+        );
+        return parseBadge(fallback?.textContent);
+    }
+
     /* ───────────────────────── 数据获取 ───────────────────────── */
 
     async function fetchUsage(force) {
@@ -406,7 +433,7 @@
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), CFG.fetchTimeout);
             try {
-                const res = await fetch(targetUrl, { credentials: 'include', signal: ctrl.signal });
+                const res = await fetch(targetUrl, { credentials: 'include', cache: 'no-store', signal: ctrl.signal });
                 if (myGen !== S.fetchGen) return S.data;
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const html = await res.text();
@@ -428,14 +455,24 @@
                 const arr = JSON.parse(fullChunk);
                 if (myGen !== S.fetchGen) return S.data;
 
-                let info = (Array.isArray(arr) ? arr : [])
-                    .map((i) => i?.data?.viewer?.rpcs?.getUsageInfo)
-                    .find(Boolean);
+                let info = findUsageInfo(arr);
+
+                // 层级结构可能随时微调，先兜底扫描一次 subscriptionTier 之类的字段
+                if (info && !info.subscriptionTier) {
+                    const tierHint = scanTier(arr);
+                    const hasPools = Array.isArray(info.pools) && info.pools.length > 0;
+                    if (tierHint && (tierHint !== 'FREE' || !hasPools)) info = { ...info, subscriptionTier: tierHint };
+                }
+                if (info) {
+                    const flagTier = inferTierFromFlags(arr);
+                    if (flagTier) info = { ...info, tierHint: flagTier };
+                }
 
                 if (!info) {
+                    // 只有 viewer 为 null 才是真正的未登录/免费账号；
+                    // 页面里出现升级横幅（免费与付费账号都可能带）不能再作为判据。
                     const hasNullViewer = (Array.isArray(arr) ? arr : []).some((i) => i?.data && i.data.viewer === null);
-                    const hasUpgradeBanner = html.includes('gemini_out_of_quota_input_inline_upgrade_banner');
-                    if (hasNullViewer || hasUpgradeBanner) {
+                    if (hasNullViewer) {
                         info = {
                             subscriptionTier: 'FREE',
                             isFree: true,
@@ -487,11 +524,115 @@
         return null;
     }
 
-    function compute(data) {
+    /**
+     * 递归查找用量对象。
+     * Gemini 会不时调整 /usage 返回 JSON 的嵌套层级（例如塞进 if_can_see_g1_interventions /
+     * if_g1_usage_limits 等包装节点），写死路径必然会失效；这里按特征查找：
+     * 第一轮只认「pools 非空」的节点（真正的配额数据），
+     * 第二轮放宽到「带 subscriptionTier / advancedSettings 字段」的节点（免费账号 pools 为空）。
+     * 同时会跳过 if_extra_usage_enabled 里那份只有 useOverageAiCredits 的干扰副本。
+     */
+    function findUsageInfo(root) {
+        const visited = new Set();
+        const parentOf = new Map();
+
+        const search = (node, requirePools) => {
+            if (!node || typeof node !== 'object' || visited.has(node)) return null;
+            visited.add(node);
+            if (Array.isArray(node.pools)) {
+                const ok = requirePools
+                    ? node.pools.length > 0
+                    : ('subscriptionTier' in node || 'advancedSettings' in node);
+                if (ok) return node;
+            }
+            for (const val of Object.values(node)) {
+                if (val && typeof val === 'object') parentOf.set(val, node);
+                const found = search(val, requirePools);
+                if (found) return found;
+            }
+            return null;
+        };
+
+        let found = search(root, true);
+        if (!found) {
+            visited.clear();
+            parentOf.clear();
+            found = search(root, false);
+        }
+        if (!found) return null;
+
+        if (typeof found.subscriptionTier === 'string' && found.subscriptionTier) return found;
+        // tier 有时被放在外层包装节点上，沿父链向上找一次
+        for (let p = parentOf.get(found); p; p = parentOf.get(p)) {
+            if (typeof p.subscriptionTier === 'string' && p.subscriptionTier) {
+                return { ...found, subscriptionTier: p.subscriptionTier };
+            }
+        }
+        return found;
+    }
+
+    /** 在整个响应里找一次 tier / plan 字段，用于配额对象本身不带 subscriptionTier 的情况 */
+    function scanTier(root) {
+        const visited = new Set();
+        const KEY_RE = /^(?:subscription_?tier|user_?tier|tier|plan|plan_?name|subscription_?plan)$/i;
+        let best = null;
+
+        const walk = (node) => {
+            if (!node || typeof node !== 'object' || visited.has(node)) return;
+            visited.add(node);
+            for (const [k, v] of Object.entries(node)) {
+                if (typeof v === 'string' && v) {
+                    if (KEY_RE.test(k)) {
+                        const tier = parseTier(v);
+                        if (tier && (tier !== 'FREE' || !best)) best = tier;
+                    }
+                } else if (v && typeof v === 'object') {
+                    walk(v);
+                }
+            }
+        };
+
+        walk(root);
+        return best;
+    }
+
+    /**
+     * Plus（Google 内部代号 Helium）与 Pro 在 subscriptionTier 里都是 Tier1，
+     * 只能靠 accountAttributes + featureGates 区分：非 Tier1 消费者账号、且被推荐升级到 Tier1，
+     * 说明当前就在 Helium 档。这里只产出 PLUS 一种结论，避免和其他 tier 冲突。
+     */
+    function inferTierFromFlags(root) {
+        const seen = new Set();
+        let hit = null;
+
+        const walk = (node) => {
+            if (hit || !node || typeof node !== 'object' || seen.has(node)) return;
+            seen.add(node);
+            const attrs = node.accountAttributes;
+            if (attrs) {
+                const gates = node.featureGates || {};
+                const isPro = Boolean(attrs.isTier1ConsumerAccount);
+                const isUltra = Boolean(attrs.isTier2ConsumerAccount);
+                const isNeon = Boolean(attrs.isTierNeonConsumerAccount);
+                if (!isPro && !isUltra && !isNeon && (gates.canSeeHeliumToTier1Upsell || gates.canSeeTierHeliumLogo)) {
+                    hit = 'PLUS';
+                }
+            }
+            for (const v of Object.values(node)) {
+                if (v && typeof v === 'object') walk(v);
+            }
+        };
+
+        walk(root);
+        return hit;
+    }
+
+    function compute(data, planHint = detectPlanBadge()) {
         if (!data) return null;
         const pools = Array.isArray(data.pools) ? data.pools : [];
         const parsedTier = parseTier(data.subscriptionTier);
-        const isFreeAccount = Boolean(data.isFree) || (parsedTier === 'FREE' && pools.length === 0);
+        // 只要拿到了配额池数据，就一定不是免费账号（免费账号的 pools 始终为空）
+        const isFreeAccount = pools.length === 0 && (Boolean(data.isFree) || parsedTier === 'FREE' || planHint === 'FREE');
 
         if (isFreeAccount) {
             return {
@@ -502,7 +643,13 @@
             };
         }
 
-        const tier = parsedTier;
+        // 等级优先级：侧栏徽标 > 接口旗标（能区分 Plus 与 Pro）> subscriptionTier
+        let tier = planHint;
+        if (!tier) {
+            tier = parsedTier === 'PRO' && data.tierHint === 'PLUS' ? 'PLUS' : parsedTier || data.tierHint || null;
+        }
+        // 有配额数据却落到 FREE（多半是别处字段误命中），不下结论、只当作未知等级
+        if (pools.length > 0 && tier === 'FREE') tier = null;
 
         const pool = (type, windowMs) => {
             const p = pools.find((x) => x?.poolType === type);
