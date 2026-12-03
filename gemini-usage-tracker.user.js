@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.7.1
+// @version      2.7.3
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -60,7 +60,7 @@
             sessionWin: '5 小时窗口',
             weeklyTitle: '每周限额',
             weeklyWin: '7 天窗口',
-            elapsedShort: (p) => `时间已过 ${p}%`,
+            elapsedShort: (p) => `已过 ${p}%`,
             s5h: '5小时用量',
             week: '周限额',
             resetIn: (d) => `${d}后重置`,
@@ -282,7 +282,7 @@
 
     const ICON = {
         refresh: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
-        open: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
+        open: 'M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7zm5 16H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7z',
         chevron: 'M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z',
         pin: 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z',
         warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
@@ -290,7 +290,7 @@
     };
 
     const PANEL_ICON_URI = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 64 64"><defs><linearGradient id="gr" x1="12" y1="50" x2="54" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4285f4"/><stop offset="0.52" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path d="M15.03 48.97A24 24 0 1 1 48.97 48.97" fill="none" stroke="#80868b" stroke-opacity="0.24" stroke-width="6" stroke-linecap="round"/><path d="M15.03 48.97A24 24 0 1 1 54.17 22.82" fill="none" stroke="url(#gr)" stroke-width="6" stroke-linecap="round"/><circle cx="54.17" cy="22.82" r="3.6" fill="#d96570"/><path d="M32 18C32 27.5 36.5 32 46 32C36.5 32 32 36.5 32 46C32 36.5 27.5 32 18 32C27.5 32 32 27.5 32 18Z" fill="url(#gr)"/></svg>`
+        `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 64 64"><defs><linearGradient id="gr" x1="12" y1="50" x2="54" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4285f4"/><stop offset="0.52" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs><path d="M15.03 48.97A24 24 0 1 1 48.97 48.97" fill="none" stroke="#80868b" stroke-opacity="0.22" stroke-width="6.5" stroke-linecap="round"/><path d="M15.03 48.97A24 24 0 1 1 54.17 22.82" fill="none" stroke="url(#gr)" stroke-width="6.5" stroke-linecap="round"/><circle cx="54.17" cy="22.82" r="3.8" fill="#d96570"/><path d="M32 18C32 27.5 36.5 32 46 32C36.5 32 32 36.5 32 46C32 36.5 27.5 32 18 32C27.5 32 32 27.5 32 18Z" fill="url(#gr)"/></svg>`
     );
 
     const icon = (d, size, cls) =>
@@ -377,13 +377,6 @@
         return { index, pathPrefix, usagePath, name, email };
     }
 
-    /**
-     * 读侧栏头像下方的套餐徽标（.mavatar-tier-label）。
-     * Google 的 /usage 接口对 Plus 和 Pro 都返回 subscriptionTier=Tier1，
-     * 接口里没有能区分两者的字段，只有这个 DOM 徽标是账号真实套餐：
-     * Plus 账号的面板此前被显示成 Pro（更早还显示成 Free），就是少读了这一处。
-     * 只认侧栏 footer 里的那份，避免账号切换弹层里其他账号的徽标串味。
-     */
     function detectPlanBadge() {
         const parseBadge = (txt) => {
             const s = String(txt || '').replace(/\s+/g, ' ').trim();
@@ -457,7 +450,6 @@
 
                 let info = findUsageInfo(arr);
 
-                // 层级结构可能随时微调，先兜底扫描一次 subscriptionTier 之类的字段
                 if (info && !info.subscriptionTier) {
                     const tierHint = scanTier(arr);
                     const hasPools = Array.isArray(info.pools) && info.pools.length > 0;
@@ -469,8 +461,6 @@
                 }
 
                 if (!info) {
-                    // 只有 viewer 为 null 才是真正的未登录/免费账号；
-                    // 页面里出现升级横幅（免费与付费账号都可能带）不能再作为判据。
                     const hasNullViewer = (Array.isArray(arr) ? arr : []).some((i) => i?.data && i.data.viewer === null);
                     if (hasNullViewer) {
                         info = {
@@ -524,14 +514,6 @@
         return null;
     }
 
-    /**
-     * 递归查找用量对象。
-     * Gemini 会不时调整 /usage 返回 JSON 的嵌套层级（例如塞进 if_can_see_g1_interventions /
-     * if_g1_usage_limits 等包装节点），写死路径必然会失效；这里按特征查找：
-     * 第一轮只认「pools 非空」的节点（真正的配额数据），
-     * 第二轮放宽到「带 subscriptionTier / advancedSettings 字段」的节点（免费账号 pools 为空）。
-     * 同时会跳过 if_extra_usage_enabled 里那份只有 useOverageAiCredits 的干扰副本。
-     */
     function findUsageInfo(root) {
         const visited = new Set();
         const parentOf = new Map();
@@ -562,7 +544,6 @@
         if (!found) return null;
 
         if (typeof found.subscriptionTier === 'string' && found.subscriptionTier) return found;
-        // tier 有时被放在外层包装节点上，沿父链向上找一次
         for (let p = parentOf.get(found); p; p = parentOf.get(p)) {
             if (typeof p.subscriptionTier === 'string' && p.subscriptionTier) {
                 return { ...found, subscriptionTier: p.subscriptionTier };
@@ -571,7 +552,6 @@
         return found;
     }
 
-    /** 在整个响应里找一次 tier / plan 字段，用于配额对象本身不带 subscriptionTier 的情况 */
     function scanTier(root) {
         const visited = new Set();
         const KEY_RE = /^(?:subscription_?tier|user_?tier|tier|plan|plan_?name|subscription_?plan)$/i;
@@ -596,11 +576,6 @@
         return best;
     }
 
-    /**
-     * Plus（Google 内部代号 Helium）与 Pro 在 subscriptionTier 里都是 Tier1，
-     * 只能靠 accountAttributes + featureGates 区分：非 Tier1 消费者账号、且被推荐升级到 Tier1，
-     * 说明当前就在 Helium 档。这里只产出 PLUS 一种结论，避免和其他 tier 冲突。
-     */
     function inferTierFromFlags(root) {
         const seen = new Set();
         let hit = null;
@@ -631,7 +606,6 @@
         if (!data) return null;
         const pools = Array.isArray(data.pools) ? data.pools : [];
         const parsedTier = parseTier(data.subscriptionTier);
-        // 只要拿到了配额池数据，就一定不是免费账号（免费账号的 pools 始终为空）
         const isFreeAccount = pools.length === 0 && (Boolean(data.isFree) || parsedTier === 'FREE' || planHint === 'FREE');
 
         if (isFreeAccount) {
@@ -643,12 +617,10 @@
             };
         }
 
-        // 等级优先级：侧栏徽标 > 接口旗标（能区分 Plus 与 Pro）> subscriptionTier
         let tier = planHint;
         if (!tier) {
             tier = parsedTier === 'PRO' && data.tierHint === 'PLUS' ? 'PLUS' : parsedTier || data.tierHint || null;
         }
-        // 有配额数据却落到 FREE（多半是别处字段误命中），不下结论、只当作未知等级
         if (pools.length > 0 && tier === 'FREE') tier = null;
 
         const pool = (type, windowMs) => {
@@ -688,26 +660,26 @@
     --gut-text: var(--gem-sys-color-on-surface, #1f1f1f);
     --gut-text-2: var(--gem-sys-color-on-surface-variant, #444746);
     --gut-text-3: var(--gem-sys-color-outline, #747775);
+    --gut-panel-bg: var(--gem-sys-color-surface-container-lowest, #ffffff);
     --gut-surface: var(--gem-sys-color-surface-container, #f0f4f9);
     --gut-surface-high: var(--gem-sys-color-surface-container-low, #ffffff);
     --gut-track: rgba(31, 31, 31, 0.08);
-    --gut-state: rgba(31, 31, 31, 0.06);
-    --gut-state-press: rgba(31, 31, 31, 0.11);
-    --gut-divider: var(--gem-sys-color-outline-variant, rgba(196, 199, 197, 0.65));
-    --gut-border: rgba(31, 31, 31, 0.08);
-    --gut-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --gut-state: rgba(31, 31, 31, 0.055);
+    --gut-state-press: rgba(31, 31, 31, 0.105);
+    --gut-border: rgba(15, 23, 42, 0.09);
+    --gut-card-border: rgba(15, 23, 42, 0.065);
+    --gut-card-border-hover: rgba(15, 23, 42, 0.12);
+    --gut-shadow: 0 12px 34px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
     --gut-primary: var(--gem-sys-color-primary, #0b57d0);
-    --gut-primary-end: #1a73e8;
+    --gut-primary-end: #4285f4;
     --gut-primary-bg: var(--gem-sys-color-primary-container, #d3e3fd);
     --gut-primary-on-bg: var(--gem-sys-color-on-primary-container, #041e49);
     --gut-ok-dot: #188038;
-    --gut-warn: #e37400;   --gut-warn-t: #b06000;   --gut-warn-bg: rgba(249, 171, 0, 0.14);
-    --gut-danger: #d93025; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
+    --gut-warn: #e37400;   --gut-warn-end: #f9ab00;   --gut-warn-t: #b06000;   --gut-warn-bg: rgba(249, 171, 0, 0.14);
+    --gut-danger: #d93025; --gut-danger-end: #ea4335; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
 
-    /* 卡片底色：向主色借一点，避免面板与卡片同为灰白、层次发闷 */
-    --gut-card: #f7f9fc;
-    --gut-card: color-mix(in srgb, var(--gut-primary) 4%, var(--gut-surface-high));
-    --gut-num: 19px;
+    --gut-card: #f6f8fc;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, #f9fbfe);
 
     width: 100%;
     max-width: var(--gut-w, ${CFG.maxWidth}px);
@@ -715,9 +687,11 @@
     padding: 0 12px;
     position: relative;
     z-index: 50;
+    text-align: left;
     font-family: 'Google Sans Text', 'Google Sans', 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
     font-variant-numeric: tabular-nums;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -738,28 +712,30 @@
     --gut-text: var(--gem-sys-color-on-surface, #e3e3e3);
     --gut-text-2: var(--gem-sys-color-on-surface-variant, #c4c7c5);
     --gut-text-3: var(--gem-sys-color-outline, #8e918f);
+    --gut-panel-bg: #242629;
     --gut-surface: var(--gem-sys-color-surface-container, #1e1f20);
     --gut-surface-high: var(--gem-sys-color-surface-container-high, #282a2c);
-    --gut-track: rgba(227, 227, 227, 0.12);
-    --gut-state: rgba(227, 227, 227, 0.07);
-    --gut-state-press: rgba(227, 227, 227, 0.12);
-    --gut-divider: var(--gem-sys-color-outline-variant, rgba(68, 71, 70, 0.7));
-    --gut-border: rgba(255, 255, 255, 0.09);
-    --gut-shadow: 0 10px 32px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    --gut-primary: var(--gem-sys-color-primary, #a8c7fa);
-    --gut-primary-end: #7cacf8;
+    --gut-track: rgba(255, 255, 255, 0.10);
+    --gut-state: rgba(255, 255, 255, 0.065);
+    --gut-state-press: rgba(255, 255, 255, 0.12);
+    --gut-border: rgba(255, 255, 255, 0.10);
+    --gut-card-border: rgba(255, 255, 255, 0.07);
+    --gut-card-border-hover: rgba(255, 255, 255, 0.13);
+    --gut-shadow: 0 16px 42px rgba(0, 0, 0, 0.60), 0 4px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --gut-primary: var(--gem-sys-color-primary, #8ab4f8);
+    --gut-primary-end: #a8c7fa;
     --gut-primary-bg: var(--gem-sys-color-primary-container, #0842a0);
     --gut-primary-on-bg: var(--gem-sys-color-on-primary-container, #d3e3fd);
     --gut-ok-dot: #81c995;
-    --gut-warn: #fdd663;   --gut-warn-t: #fdd663;   --gut-warn-bg: rgba(253, 214, 99, 0.15);
-    --gut-danger: #f28b82; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
-    --gut-card: #24262a;
-    --gut-card: color-mix(in srgb, var(--gut-primary) 8%, var(--gut-surface-high));
+    --gut-warn: #fbbc04;   --gut-warn-end: #fde293;   --gut-warn-t: #fdd663;   --gut-warn-bg: rgba(253, 214, 99, 0.14);
+    --gut-danger: #ea4335; --gut-danger-end: #f6aea9; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
+    --gut-card: #2b2d31;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 5%, #2b2d31);
 }
 
 #gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
-#gut [data-level="warn"]   { --lv: var(--gut-warn);    --lv-end: var(--gut-warn);        --lv-t: var(--gut-warn-t);   --lv-bg: var(--gut-warn-bg); }
-#gut [data-level="danger"] { --lv: var(--gut-danger);  --lv-end: var(--gut-danger);      --lv-t: var(--gut-danger-t); --lv-bg: var(--gut-danger-bg); }
+#gut [data-level="warn"]   { --lv: var(--gut-warn);    --lv-end: var(--gut-warn-end);    --lv-t: var(--gut-warn-t);   --lv-bg: var(--gut-warn-bg); }
+#gut [data-level="danger"] { --lv: var(--gut-danger);  --lv-end: var(--gut-danger-end);  --lv-t: var(--gut-danger-t); --lv-bg: var(--gut-danger-bg); }
 
 #gut button { appearance: none; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 #gut svg { display: block; flex-shrink: 0; }
@@ -780,37 +756,40 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 16px 7px;
+    padding: 7px 14px 8px;
     margin: 0 -12px;
-    border-radius: 12px;
+    border-radius: 14px;
     cursor: pointer;
     user-select: none;
     outline: none;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
-#gut .gut-strip:hover, #gut.is-open .gut-strip { background: var(--gut-state); }
-#gut .gut-strip:active { background: var(--gut-state-press); }
-#gut.is-pinned .gut-strip { background: var(--gut-state); }
+#gut:not(.is-open) .gut-strip:hover { background: var(--gut-state); }
+#gut:not(.is-open) .gut-strip:active { background: var(--gut-state-press); }
+#gut.is-open .gut-strip { background: transparent; }
 
-/* 固定高度 + scaleY 消除 hover 时的 1px 文字抖动 */
+/* 整数像素 scaleY(0.75 -> 1) 避免 3px/4px 切换导致的布局抖动与亚像素模糊 */
 #gut .gut-bar {
     order: 2;
-    height: 3px;
+    height: 4px;
     margin: 0 1px;
     border-radius: 999px;
-    background: rgba(31, 31, 31, 0.09);
+    background: rgba(31, 31, 31, 0.085);
     overflow: hidden;
     position: relative;
-    transform: scaleY(0.9);
+    transform: scaleY(0.75);
     transform-origin: center;
-    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, box-shadow 0.3s ease;
 }
-#gut[data-theme="dark"] .gut-bar { background: rgba(227, 227, 227, 0.14); }
+#gut[data-theme="dark"] .gut-bar { background: rgba(255, 255, 255, 0.11); }
 #gut .gut-strip:hover .gut-bar,
 #gut.is-open .gut-bar,
 #gut.is-generating .gut-bar {
     transform: scaleY(1);
+}
+#gut.is-generating .gut-bar {
+    box-shadow: 0 0 10px rgba(155, 114, 203, 0.35);
 }
 
 #gut .gut-fill {
@@ -823,7 +802,6 @@
     transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s ease;
 }
 
-/* 高用量预警呼吸改用 opacity，减少持续重绘 */
 #gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"] {
     animation: gut-danger-pulse 2.2s ease-in-out infinite;
 }
@@ -832,7 +810,6 @@
     50%      { opacity: 0.66; }
 }
 
-/* 生成流光与加载微光改走伪元素 translateX（纯 GPU 合成层） */
 #gut.is-generating .gut-fill {
     width: 100% !important;
     min-width: 0 !important;
@@ -858,7 +835,7 @@
 }
 @keyframes gut-done-flash {
     0%   { filter: brightness(1); }
-    40%  { filter: brightness(1.5); }
+    40%  { filter: brightness(1.45); }
     100% { filter: brightness(1); }
 }
 
@@ -893,7 +870,7 @@
     white-space: nowrap;
 }
 #gut .gut-meta-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-#gut .gut-meta-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; max-width: 45%; }
+#gut .gut-meta-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 45%; }
 
 #gut .gut-dot {
     width: 3px; height: 3px; border-radius: 50%;
@@ -903,10 +880,15 @@
 #gut .gut-live-dot {
     display: none;
     width: 6px; height: 6px; border-radius: 50%;
-    background: #9b72cb; flex-shrink: 0;
-    animation: gut-pulse 1.2s ease-in-out infinite;
+    background: linear-gradient(135deg, #4285f4, #d96570);
+    flex-shrink: 0;
+    animation: gut-live-ring 1.3s ease-in-out infinite;
 }
 #gut.is-generating .gut-live-dot { display: inline-block; }
+@keyframes gut-live-ring {
+    0%, 100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(155, 114, 203, 0.5); }
+    50%      { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(155, 114, 203, 0); }
+}
 @keyframes gut-pulse {
     0%, 100% { transform: scale(0.85); opacity: 0.65; }
     50%      { transform: scale(1.15); opacity: 1; }
@@ -934,56 +916,47 @@
     min-width: 0;
     transition: color 0.15s ease;
 }
+#gut .gut-strip:hover .gut-plan, #gut.is-open .gut-plan { color: var(--gut-text); }
 #gut .gut-plan[data-level="warn"]   { color: var(--gut-warn-t); font-weight: 500; }
 #gut .gut-plan[data-level="danger"] { color: var(--gut-danger-t); font-weight: 600; }
 
 #gut .gut-chevron {
     color: var(--gut-text-3);
-    opacity: 0.75;
-    transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s ease, color 0.15s ease;
+    opacity: 0.72;
+    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s ease, color 0.15s ease;
 }
 #gut .gut-strip:hover .gut-chevron { opacity: 1; color: var(--gut-text-2); }
-#gut.is-open .gut-chevron { transform: rotate(180deg); opacity: 1; color: var(--gut-text-2); }
+#gut.is-open .gut-chevron { transform: rotate(180deg); opacity: 1; color: var(--gut-text); }
 #gut.is-pinned .gut-chevron { color: var(--gut-primary); }
 
-/* ── 悬浮面板（overflow: visible 彻底消除滚动条并保留底部防断触桥接） ── */
+/* ── 悬浮面板：紧贴常驻条上方完全遮住输入框底边圆角，同时保持弹性浮出动效 ── */
 #gut .gut-panel {
     position: absolute;
     left: 0; right: 0; width: auto;
     bottom: 100%;
     overflow: visible;
-    padding: 14px 16px 12px;
+    padding: 15px 16px 13px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    background: var(--gut-surface-high);
+    gap: 13px;
+    background: var(--gut-panel-bg);
     border: 1px solid var(--gut-border);
-    border-radius: 18px;
+    border-radius: 20px;
     box-shadow: var(--gut-shadow);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateY(6px);
-    transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.2s;
+    transform-origin: bottom center;
+    transform: translateY(6px) scale(0.985);
+    transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.22s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.22s;
     z-index: 1001;
 }
-/* 面板展开时压在输入框上，必须完全不透明，否则输入框/占位文字会淡淡透上来 */
 #gut.is-open .gut-panel {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateY(0);
-    transition: opacity 0.18s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.22s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
-}
-/* 展开时面板下沿直接贴住常驻条，中间不留能看到输入框底色的缝 */
-#gut.is-open .gut-panel {
-    box-shadow: 0 -6px 26px rgba(15, 23, 42, 0.10), 0 0 0 1px var(--gut-border);
-}
-#gut.is-open .gut-strip {
-    background: transparent;
-}
-#gut[data-theme="dark"].is-open .gut-panel {
-    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--gut-border);
+    transform: translateY(0) scale(1);
+    transition: opacity 0.18s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
 }
 #gut:not(.is-open) .gut-panel, #gut:not(.is-open) .gut-panel * {
     pointer-events: none !important;
@@ -997,14 +970,14 @@
 
 #gut .gut-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     margin: 0;
 }
 #gut .gut-head-left {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 10px;
     min-width: 0;
     flex: 1;
@@ -1013,63 +986,79 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px; height: 22px;
-    margin-top: 1px;
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: rgba(66, 133, 244, 0.08);
+    background: linear-gradient(135deg, rgba(66, 133, 244, 0.10), rgba(155, 114, 203, 0.10));
+    border: 1px solid rgba(66, 133, 244, 0.14);
     flex-shrink: 0;
 }
-#gut .gut-gemini-logo { width: 22px; height: 22px; display: block; object-fit: contain; }
+#gut[data-theme="dark"] .gut-head-icon {
+    background: linear-gradient(135deg, rgba(138, 180, 248, 0.12), rgba(155, 114, 203, 0.14));
+    border-color: rgba(255, 255, 255, 0.09);
+}
+#gut .gut-gemini-logo { width: 20px; height: 20px; display: block; object-fit: contain; }
 #gut .gut-sparkle-fallback { color: var(--gut-primary); }
-#gut .gut-head-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-#gut .gut-head-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-#gut .gut-title { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.1px; color: var(--gut-text); flex-shrink: 0; }
+#gut .gut-head-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+#gut .gut-head-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+#gut .gut-title { font-size: 14.5px; line-height: 19px; font-weight: 600; letter-spacing: -0.15px; color: var(--gut-text); flex-shrink: 0; }
 
 #gut .gut-tier {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    padding: 0 7px;
+    height: 19px;
+    padding: 0 8px;
     border-radius: 999px;
     font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.25px;
     flex-shrink: 0;
     background: var(--gut-state);
+    border: 1px solid var(--gut-card-border);
     color: var(--gut-text-2);
 }
 #gut .gut-tier[data-tier="PLUS"] {
-    background: rgba(0, 123, 131, 0.12);
+    background: rgba(0, 123, 131, 0.10);
+    border-color: rgba(0, 123, 131, 0.20);
     color: #007b83;
 }
 #gut[data-theme="dark"] .gut-tier[data-tier="PLUS"] {
-    background: rgba(120, 217, 236, 0.16);
+    background: rgba(120, 217, 236, 0.14);
+    border-color: rgba(120, 217, 236, 0.22);
     color: #78d9ec;
 }
 #gut .gut-tier[data-tier="PRO"] {
     background: var(--gut-primary-bg);
+    border-color: rgba(11, 87, 208, 0.14);
     color: var(--gut-primary-on-bg);
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="PRO"] {
+    border-color: rgba(138, 180, 248, 0.22);
 }
 #gut .gut-tier[data-tier="ULTRA"],
 #gut .gut-tier[data-tier="ULTRA_LITE"] {
-    background: rgba(155, 114, 203, 0.14);
+    background: linear-gradient(135deg, rgba(66, 133, 244, 0.12), rgba(155, 114, 203, 0.16), rgba(217, 101, 112, 0.12));
+    border-color: rgba(155, 114, 203, 0.25);
     color: #6b4aa8;
 }
 #gut[data-theme="dark"] .gut-tier[data-tier="ULTRA"],
 #gut[data-theme="dark"] .gut-tier[data-tier="ULTRA_LITE"] {
-    background: rgba(155, 114, 203, 0.22);
-    color: #cbb6f0;
+    background: linear-gradient(135deg, rgba(138, 180, 248, 0.16), rgba(155, 114, 203, 0.24), rgba(242, 139, 130, 0.14));
+    border-color: rgba(203, 182, 240, 0.26);
+    color: #d7c7f7;
 }
 
 #gut .gut-account {
+    max-width: 100%;
     font-size: 11.5px;
-    line-height: 15px;
+    line-height: 14px;
     color: var(--gut-text-3);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
 }
 
-#gut .gut-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-top: -3px; }
+#gut .gut-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-right: -5px; }
 
 #gut .gut-icon-btn {
     width: 30px; height: 30px; border-radius: 50%;
@@ -1077,27 +1066,32 @@
     align-items: center;
     justify-content: center;
     color: var(--gut-text-2);
-    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 #gut .gut-icon-btn:hover { background: var(--gut-state); color: var(--gut-text); }
-#gut .gut-icon-btn:active { background: var(--gut-state-press); transform: scale(0.94); }
+#gut .gut-icon-btn:active { background: var(--gut-state-press); transform: scale(0.93); }
 
 #gut .gut-pin svg { transform: rotate(35deg); transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1); }
 #gut .gut-pin[aria-pressed="true"] {
     background: var(--gut-primary-bg);
     color: var(--gut-primary-on-bg);
+    box-shadow: inset 0 0 0 1px rgba(11, 87, 208, 0.15);
+}
+#gut[data-theme="dark"] .gut-pin[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.24);
 }
 #gut .gut-pin[aria-pressed="true"] svg { transform: rotate(0deg); }
 
+#gut .gut-refresh[aria-busy="true"] { opacity: 0.8; }
 #gut .gut-refresh[aria-busy="true"] svg { animation: gut-spin 0.75s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes gut-spin { to { transform: rotate(360deg); } }
 
-/* ── 用量卡片：桌面双列紧凑网格，极端矮屏无滚动条滚动 ── */
+/* ── 用量卡片：双列紧凑网格 + 精致边框与层级 ── */
 #gut .gut-rows {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    max-height: max(120px, calc(100dvh - 210px));
+    max-height: max(120px, calc(100dvh - 220px));
     overflow-y: auto;
     scrollbar-width: none;
 }
@@ -1109,20 +1103,31 @@
     flex-direction: column;
     gap: 10px;
     padding: 13px 14px 12px;
-    border-radius: 14px;
+    border-radius: 15px;
     background: var(--gut-card);
-    border: 1px solid transparent;
-    transition: border-color 0.3s ease, background-color 0.2s ease;
+    border: 1px solid var(--gut-card-border);
+    transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+#gut .gut-row:hover {
+    border-color: var(--gut-card-border-hover);
 }
 #gut .gut-row:only-child {
     grid-column: 1 / -1;
+}
+#gut .gut-row[data-level="warn"] {
+    background: color-mix(in srgb, var(--gut-warn) 4%, var(--gut-card));
+    border-color: color-mix(in srgb, var(--gut-warn) 26%, var(--gut-card-border));
+}
+#gut .gut-row[data-level="danger"] {
+    background: color-mix(in srgb, var(--gut-danger) 5%, var(--gut-card));
+    border-color: color-mix(in srgb, var(--gut-danger) 30%, var(--gut-card-border));
 }
 #gut .gut-row[data-reset="soon"] {
     border-color: var(--gut-warn);
 }
 @supports (border-color: color-mix(in srgb, orange 55%, transparent)) {
     #gut .gut-row[data-reset="soon"] {
-        border-color: color-mix(in srgb, var(--gut-warn) 55%, transparent);
+        border-color: color-mix(in srgb, var(--gut-warn) 58%, transparent);
     }
 }
 
@@ -1130,27 +1135,73 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
 }
-#gut .gut-row-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 6px; min-width: 0; }
-#gut .gut-row-title { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--gut-text); }
-#gut .gut-row-win { font-size: 11px; font-weight: 400; color: var(--gut-text-3); }
-#gut .gut-row-elapsed { font-size: 10.5px; font-weight: 400; color: var(--gut-text-3); opacity: 0.85; transition: color 0.2s ease; }
-#gut .gut-row[data-pace="fast"] .gut-row-elapsed { color: var(--gut-warn-t); opacity: 1; }
+#gut .gut-row-title-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+}
+#gut .gut-row-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 17px;
+    color: var(--gut-text);
+}
+#gut .gut-row-sub-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 5px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--gut-text-3);
+}
+#gut .gut-row-win { font-weight: 400; }
+#gut .gut-row-elapsed {
+    font-weight: 400;
+    opacity: 0.9;
+    transition: color 0.2s ease;
+}
+#gut .gut-row[data-pace="fast"] .gut-row-elapsed {
+    color: var(--gut-warn-t);
+    font-weight: 500;
+    opacity: 1;
+}
 
 #gut .gut-row-pct {
-    font-size: var(--gut-num);
-    line-height: 22px;
-    font-weight: 500;
-    letter-spacing: -0.3px;
-    padding: 0 6px;
-    margin: 0 -6px 0 0;
-    border-radius: 7px;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 1px;
+    padding: 2px 8px;
+    margin: -2px -8px -2px 0;
+    border-radius: 8px;
     background: var(--lv-bg, transparent);
     color: var(--lv-t, var(--gut-text));
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
     transition: color 0.3s, background-color 0.3s;
+}
+#gut .gut-row-pct-num {
+    font-size: 22px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+}
+#gut .gut-row[data-free="1"] .gut-row-pct-num {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--gut-primary);
+}
+#gut .gut-row-pct-unit {
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 500;
+    opacity: 0.65;
 }
 
 #gut .gut-row-track {
@@ -1158,7 +1209,10 @@
     height: 8px;
     border-radius: 999px;
     background: var(--gut-track);
-    box-shadow: inset 0 0 0 1px rgba(31, 31, 31, 0.03);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+#gut[data-theme="dark"] .gut-row-track {
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 #gut .gut-row-fill {
     height: 100%;
@@ -1173,17 +1227,17 @@
 #gut .gut-row-tick {
     position: absolute;
     top: -3px; bottom: -3px;
-    width: 2px;
+    width: 2.5px;
     border-radius: 999px;
     background: var(--gut-text-2);
-    box-shadow: 0 0 0 2.5px var(--gut-card);
-    opacity: 0.7;
-    transform: translateX(-1px);
+    box-shadow: 0 0 0 2px var(--gut-card);
+    opacity: 0.75;
+    transform: translateX(-1.25px);
     transition: left 0.55s cubic-bezier(0.2, 0, 0, 1), width 0.15s ease, opacity 0.15s ease, background-color 0.2s ease;
 }
 #gut .gut-row[data-pace="fast"] .gut-row-tick {
     background: var(--gut-warn);
-    opacity: 0.95;
+    opacity: 1;
 }
 #gut .gut-row-tick::after {
     content: '';
@@ -1192,14 +1246,15 @@
     left: -6px; right: -6px;
 }
 #gut .gut-row-tick:hover {
-    width: 3px;
+    width: 3.5px;
+    transform: translateX(-1.75px);
     opacity: 1;
 }
 
 #gut .gut-row-foot {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
     font-size: 11.5px;
     line-height: 16px;
     color: var(--gut-text-3);
@@ -1211,9 +1266,12 @@
     gap: 8px;
     min-height: 16px;
 }
+#gut .gut-row-reset span:first-child {
+    color: var(--gut-text-2);
+    font-weight: 500;
+}
 #gut .gut-row[data-reset="soon"] .gut-row-reset span:first-child {
     color: var(--gut-warn-t);
-    font-weight: 500;
 }
 
 #gut .gut-row-hint {
@@ -1223,14 +1281,16 @@
     align-self: flex-start;
     padding: 4px 9px;
     border-radius: 8px;
-    font-size: 11.5px;
-    line-height: 16px;
+    font-size: 11px;
+    line-height: 15px;
     font-weight: 500;
     background: var(--gut-warn-bg);
+    border: 1px solid rgba(227, 116, 0, 0.18);
     color: var(--gut-warn-t);
 }
 #gut .gut-row-hint[data-tone="danger"] {
     background: var(--gut-danger-bg);
+    border-color: rgba(217, 48, 37, 0.22);
     color: var(--gut-danger-t);
 }
 
@@ -1241,26 +1301,31 @@
     align-items: center;
     gap: 8px;
     padding-top: 10px;
-    border-top: 1px solid var(--gut-border);
+    border-top: 1px solid var(--gut-card-border);
     font-size: 12px;
     line-height: 16px;
     color: var(--gut-text-3);
 }
-#gut .gut-foot-left { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
+#gut .gut-foot-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 
 #gut .gut-status, #gut .gut-link {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 9px;
-    margin: -4px -6px;
+    padding: 5px 10px;
     border-radius: 999px;
     white-space: nowrap;
     text-decoration: none;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
 }
-#gut .gut-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#gut .gut-status:hover, #gut .gut-link:hover { background: var(--gut-state); color: var(--gut-text); }
+#gut .gut-status {
+    margin-left: -10px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#gut .gut-status:hover { background: var(--gut-state); color: var(--gut-text); }
+#gut .gut-status:active, #gut .gut-link:active { transform: scale(0.97); }
 
 #gut .gut-status-dot {
     width: 6px; height: 6px; border-radius: 50%;
@@ -1278,7 +1343,7 @@
 #gut .gut-last-reply {
     display: inline-flex;
     align-items: center;
-    padding: 2px 7px;
+    padding: 3px 8px;
     border-radius: 999px;
     font-size: 11px;
     font-weight: 500;
@@ -1288,7 +1353,18 @@
     flex-shrink: 0;
 }
 
-#gut .gut-link { color: var(--gut-primary); font-weight: 500; flex-shrink: 0; }
+#gut .gut-link {
+    margin-right: 0;
+    color: var(--gut-primary);
+    background: rgba(11, 87, 208, 0.06);
+    background: color-mix(in srgb, var(--gut-primary) 8%, transparent);
+    font-weight: 500;
+    flex-shrink: 0;
+}
+#gut .gut-link:hover {
+    background: var(--gut-primary-bg);
+    color: var(--gut-primary-on-bg);
+}
 
 @media (max-width: 580px) {
     #gut .gut-rows { grid-template-columns: 1fr; }
@@ -1296,7 +1372,7 @@
 @media (max-width: 520px) {
     #gut .gut-sub, #gut .gut-sub-dot, #gut .gut-account, #gut .gut-last-reply { display: none !important; }
     #gut .gut-meta-right { max-width: 52%; }
-    #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 16px; }
+    #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
     #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
@@ -1318,13 +1394,18 @@
 
     function buildRow(titleKey, winKey) {
         const r = {};
+        r.pctNum = h('span', { class: 'gut-row-pct-num', text: '--' });
+        r.pctUnit = h('span', { class: 'gut-row-pct-unit', text: '%', hidden: true });
+        r.pct = h('div', { class: 'gut-row-pct' }, r.pctNum, r.pctUnit);
+
         r.root = h('div', { class: 'gut-row', 'data-level': 'ok' },
             h('div', { class: 'gut-row-head' },
                 h('div', { class: 'gut-row-title-wrap' },
                     h('span', { class: 'gut-row-title', text: t(titleKey) }),
-                    h('span', { class: 'gut-row-win', text: t(winKey) }),
-                    (r.elapsed = h('span', { class: 'gut-row-elapsed', hidden: true }))),
-                (r.pct = h('div', { class: 'gut-row-pct', text: '--' }))),
+                    h('div', { class: 'gut-row-sub-wrap' },
+                        h('span', { class: 'gut-row-win', text: t(winKey) }),
+                        (r.elapsed = h('span', { class: 'gut-row-elapsed', hidden: true })))),
+                r.pct),
             h('div', { class: 'gut-row-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': t(titleKey) },
                 (r.fill = h('div', { class: 'gut-row-fill' })),
                 (r.tick = h('div', { class: 'gut-row-tick' }))),
@@ -1569,10 +1650,13 @@
         if (p?.isFree) {
             row.root.dataset.level = 'ok';
             row.root.dataset.pace = '';
-            setText(row.pct, 'Free');
+            row.root.dataset.free = '1';
+            setText(row.pctNum, 'Free');
+            row.pctUnit.hidden = true;
             row.fill.style.width = '0%';
             row.fill.style.minWidth = '0';
             row.fill.style.opacity = '0';
+            row.track.hidden = true;
             row.track.setAttribute('aria-valuenow', '0');
             row.elapsed.hidden = true;
             row.tick.style.display = 'none';
@@ -1583,11 +1667,19 @@
             return;
         }
 
+        row.root.dataset.free = '';
+        row.track.hidden = false;
         const pctVal = p ? p.pct : 0;
         row.root.dataset.level = p ? p.level : 'ok';
-        setText(row.pct, p ? `${fmtPct(pctVal)}%` : '--');
+        if (p) {
+            setText(row.pctNum, fmtPct(pctVal));
+            row.pctUnit.hidden = false;
+        } else {
+            setText(row.pctNum, '--');
+            row.pctUnit.hidden = true;
+        }
         row.fill.style.width = `${pctVal}%`;
-        row.fill.style.minWidth = pctVal > 0 ? '7px' : '0';
+        row.fill.style.minWidth = pctVal > 0 ? '8px' : '0';
         row.fill.style.opacity = pctVal > 0 ? '' : '0';
         row.track.setAttribute('aria-valuenow', String(Math.round(pctVal)));
 
@@ -1596,7 +1688,7 @@
             const fastPace = pctVal >= 10 && pctVal > elapsedPct + 5;
             row.root.dataset.pace = fastPace ? 'fast' : '';
             row.tick.style.display = '';
-            row.tick.style.left = `${p.elapsed * 100}%`;
+            row.tick.style.left = `${Math.min(98.5, Math.max(1.5, p.elapsed * 100))}%`;
             row.tick.title = t('elapsedTip', elapsedPct);
             row.elapsed.hidden = false;
             setText(row.elapsed, `· ${t('elapsedShort', elapsedPct)}`);
@@ -1672,7 +1764,7 @@
 
         const sesPct = ses ? ses.pct : 0;
         u.fill.style.width = `${sesPct}%`;
-        u.fill.style.minWidth = sesPct > 0 ? '4px' : '0';
+        u.fill.style.minWidth = sesPct > 0 ? '6px' : '0';
         u.fill.style.opacity = sesPct > 0 ? '' : '0';
         u.fill.dataset.level = ses?.level || 'ok';
         u.bar.setAttribute('aria-valuenow', String(Math.round(sesPct)));
@@ -1954,7 +2046,6 @@
         const cleanChars = countLastResponse(g, true);
         if (cleanChars > 0) g.chars = cleanChars;
 
-        // 及时释放对历史 DOM 节点的引用，避免 SPA 切换对话时造成内存泄漏
         g.prevLastEl = null;
         g.prevLastSig = '';
 
