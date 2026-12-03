@@ -2,9 +2,9 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.5.2
+// @version      2.6.1
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
-// @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，等宽通栏美化面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
+// @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
 // @supportURL   https://github.com/Noctyn/gemini-inline-usage-tracker/issues
 // @author       omp
@@ -23,22 +23,17 @@
     if (window.__geminiUsageTrackerLoaded) return;
     window.__geminiUsageTrackerLoaded = true;
 
-    /* 全局强制 DateTimeFormat 默认采用 UTC+8 (Asia/Shanghai)，避免被代理节点时区误导 */
-    const OrigDateTimeFormat = Intl.DateTimeFormat;
-    Intl.DateTimeFormat = function (locales, options = {}) {
-        const opt = Object.assign({}, options);
-        if (!opt.timeZone) opt.timeZone = 'Asia/Shanghai';
-        return new OrigDateTimeFormat(locales, opt);
-    };
-    Intl.DateTimeFormat.prototype = OrigDateTimeFormat.prototype;
-    Intl.DateTimeFormat.supportedLocalesOf = OrigDateTimeFormat.supportedLocalesOf;
+    /* ───────────────────────── 多语言与配置 ───────────────────────── */
 
-    /* ───────────────────────── 配置 ───────────────────────── */
+    const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
+    const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
     const ID = 'gut';
     const SID = 'gut-style';
     const CFG = {
         maxWidth: 760,
+        // 中文界面默认采用 Asia/Shanghai（避免代理节点/防指纹时区偏移）；改为 undefined 则跟随系统本地时区
+        timeZone: lang === 'zh' ? 'Asia/Shanghai' : undefined,
         pollInterval: 60_000,
         hoverRefreshGap: 30_000,
         minFetchGap: 15_000,
@@ -53,11 +48,6 @@
         sessionWindowMs: 5 * 3_600_000,
         weeklyWindowMs: 7 * 86_400_000,
     };
-
-    /* ───────────────────────── 多语言 ───────────────────────── */
-
-    const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
-    const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
     const I18N = {
         zh: {
@@ -165,6 +155,19 @@
         return typeof v === 'function' ? v(...args) : v;
     };
 
+    /* ───────────────────────── 缓存时间格式化器 ───────────────────────── */
+
+    const TZ_OPT = CFG.timeZone ? { timeZone: CFG.timeZone } : {};
+    const HOUR_CYCLE = lang === 'zh' ? 'h23' : undefined;
+    const FMT_CLOCK = new Intl.DateTimeFormat(LOCALE, { ...TZ_OPT, hour: '2-digit', minute: '2-digit', hourCycle: HOUR_CYCLE });
+    const FMT_DATETIME = new Intl.DateTimeFormat(LOCALE, {
+        ...TZ_OPT, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: HOUR_CYCLE,
+    });
+    const FMT_DAY = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, day: 'numeric' });
+    const FMT_ZH_CLOCK = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, hour: '2-digit', minute: '2-digit', hour12: false });
+    const FMT_ZH_DATE = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, month: 'numeric', day: 'numeric' });
+    const TZ_SUFFIX = CFG.timeZone === 'Asia/Shanghai' ? ' (UTC+8)' : '';
+
     /* ───────────────────────── 工具函数 ───────────────────────── */
 
     const $ = (sel, root = document) => root.querySelector(sel);
@@ -195,83 +198,61 @@
     }
 
     const fmtElapsed = (sec) => (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
+    const fmtClock = (ts) => FMT_CLOCK.format(ts);
+    const fmtDateTime = (ts) => FMT_DATETIME.format(ts);
 
-    const HOUR_CYCLE = lang === 'zh' ? 'h23' : undefined;
-    const fmtClock = (ts) =>
-        new Intl.DateTimeFormat(LOCALE, { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: HOUR_CYCLE }).format(ts);
-    const fmtDateTime = (ts) =>
-        new Intl.DateTimeFormat(LOCALE, {
-            timeZone: 'Asia/Shanghai',
-            month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: HOUR_CYCLE,
-        }).format(ts);
-
-    function fmtUtc8Clock(ts) {
+    function fmtBannerClock(ts) {
         if (!ts || !Number.isFinite(ts)) return '';
         const d = new Date(ts);
-        const now = new Date();
-        const timeStr = new Intl.DateTimeFormat('zh-CN', {
-            timeZone: 'Asia/Shanghai',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-        }).format(d);
-
-        const dayFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', day: 'numeric' });
-        const isDifferentDay = dayFmt.format(d) !== dayFmt.format(now);
-
-        if (isDifferentDay) {
-            const dateStr = new Intl.DateTimeFormat('zh-CN', {
-                timeZone: 'Asia/Shanghai',
-                month: 'numeric',
-                day: 'numeric',
-            }).format(d);
-            return `${dateStr} ${timeStr} (UTC+8)`;
+        const timeStr = FMT_ZH_CLOCK.format(d);
+        if (FMT_DAY.format(d) !== FMT_DAY.format(new Date())) {
+            return `${FMT_ZH_DATE.format(d)} ${timeStr}${TZ_SUFFIX}`;
         }
-        return `${timeStr} (UTC+8)`;
-    }
-
-    let lastBannerCheckAt = 0;
-    let lastBannerRefreshAt = 0;
-    function fixQuotaBannerTimezone() {
-        const now = Date.now();
-        if (now - lastBannerCheckAt < 400) return;
-        lastBannerCheckAt = now;
-
-        const containers = document.querySelectorAll('.input-area-container, [class*="banner"]');
-        if (!containers.length) return;
-
-        const resetAt = S.view?.session?.resetAt ||
-            Date.parse(S.data?.pools?.find((p) => p.poolType === 'GXU_FIVE_HOURLY')?.gxu?.windowRefreshesAt || '');
-        const utc8Str = resetAt ? fmtUtc8Clock(resetAt) : '';
-
-        for (const container of containers) {
-            const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
-                acceptNode(el) {
-                    if (el.matches('#gut, rich-textarea, [contenteditable="true"], textarea')) {
-                        return NodeFilter.FILTER_REJECT;
-                    }
-                    return el.children.length === 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-                },
-            });
-            let el;
-            while ((el = walker.nextNode())) {
-                const txt = el.textContent?.trim();
-                if (!txt || !txt.endsWith('重置')) continue;
-                if (/^(?:用量)?限额将在.+重置$/.test(txt) && !txt.includes('UTC+8')) {
-                    if (utc8Str) {
-                        el.textContent = `用量限额将在 ${utc8Str} 重置`;
-                    } else if (!S.inflight && !S.view?.isFree && now - lastBannerRefreshAt > 10_000) {
-                        lastBannerRefreshAt = now;
-                        refresh(true);
-                    }
-                }
-            }
-        }
+        return `${timeStr}${TZ_SUFFIX}`;
     }
 
     function resetText(ts) {
         const d = fmtDuration(ts - Date.now());
         return d ? t('resetIn', d) : t('resetSoon');
+    }
+
+    let lastBannerCheckAt = 0;
+    let lastBannerRefreshAt = 0;
+    function fixQuotaBannerTimezone() {
+        if (lang !== 'zh' || !CFG.timeZone) return;
+        const now = Date.now();
+        if (now - lastBannerCheckAt < 400) return;
+        lastBannerCheckAt = now;
+
+        const container = S.areaContainer?.isConnected ? S.areaContainer : $('.input-area-container');
+        if (!container) return;
+
+        const resetAt = S.view?.session?.resetAt ||
+            Date.parse(S.data?.pools?.find((p) => p.poolType === 'GXU_FIVE_HOURLY')?.gxu?.windowRefreshesAt || '');
+        const targetStr = resetAt ? fmtBannerClock(resetAt) : '';
+
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+            acceptNode(el) {
+                if (el.matches('#gut, rich-textarea, [contenteditable="true"], textarea')) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                return el.children.length === 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+            },
+        });
+
+        let el;
+        while ((el = walker.nextNode())) {
+            const txt = el.textContent?.trim();
+            if (!txt || !txt.endsWith('重置')) continue;
+            if (/^(?:用量)?限额将在.+重置$/.test(txt) && (!TZ_SUFFIX || !txt.includes(TZ_SUFFIX.trim()))) {
+                if (targetStr) {
+                    el.textContent = `用量限额将在 ${targetStr} 重置`;
+                } else if (!S.inflight && !S.view?.isFree && now - lastBannerRefreshAt > 10_000) {
+                    lastBannerRefreshAt = now;
+                    refresh(true);
+                }
+            }
+        }
     }
 
     /* ───────────────────────── DOM 构建 ───────────────────────── */
@@ -321,13 +302,16 @@
         data: null,
         view: null,
         user: null,
+        emailTries: 0,
         lastFetchAt: 0,
         error: null,
         inflight: null,
         fetchGen: 0,
         manualGen: 0,
         manualBusy: false,
+
         anchor: null,
+        areaContainer: null,
         ui: null,
         currentModel: 'Gemini',
         modelCheckAt: 0,
@@ -339,13 +323,21 @@
         doneTimer: 0,
 
         open: false,
+        sticky: false,
         pinned: false,
         hovered: false,
         openTimer: 0,
         closeTimer: 0,
 
-        observer: null,
-        tickTimer: 0,
+        themeObserver: null,
+        bootObserver: null,
+        areaObserver: null,
+        areaObsTarget: null,
+        resizeObs: null,
+        resizeObsTarget: null,
+        lastAnchorW: 0,
+
+        areaTickTimer: 0,
         schedHandle: 0,
     };
 
@@ -398,6 +390,7 @@
             S.lastReply = null;
             S.lastFetchAt = 0;
             S.error = null;
+            S.emailTries = 0;
             force = true;
             S.inflight = null;
             S.fetchGen++;
@@ -438,11 +431,11 @@
                 let info = (Array.isArray(arr) ? arr : [])
                     .map((i) => i?.data?.viewer?.rpcs?.getUsageInfo)
                     .find(Boolean);
+
                 if (!info) {
-                    const isFreeAccount = (Array.isArray(arr) ? arr : []).some((i) => i?.data && i.data.viewer === null) ||
-                        html.includes('DATA_FETCHING_EXCEPTION') ||
-                        html.includes('gemini_out_of_quota_input_inline_upgrade_banner');
-                    if (isFreeAccount) {
+                    const hasNullViewer = (Array.isArray(arr) ? arr : []).some((i) => i?.data && i.data.viewer === null);
+                    const hasUpgradeBanner = html.includes('gemini_out_of_quota_input_inline_upgrade_banner');
+                    if (hasNullViewer || hasUpgradeBanner) {
                         info = {
                             subscriptionTier: 'FREE',
                             isFree: true,
@@ -483,9 +476,24 @@
         return remainMs;
     }
 
+    function parseTier(rawTier) {
+        const raw = String(rawTier || '').trim().toUpperCase();
+        if (!raw) return null;
+        if (/ULTRA_?LITE|TIER_?NEON|(?:^|_)NEON(?:_|$)/.test(raw)) return 'ULTRA_LITE';
+        if (/TIER_?2|ULTRA/.test(raw)) return 'ULTRA';
+        if (/TIER_?1|PRO/.test(raw)) return 'PRO';
+        if (/(?:^|_)LITE(?:_|$)|PLUS/.test(raw)) return 'PLUS';
+        if (/FREE|BASIC(?:_?USER)?/.test(raw)) return 'FREE';
+        return null;
+    }
+
     function compute(data) {
         if (!data) return null;
-        if (data.isFree || data.subscriptionTier === 'FREE') {
+        const pools = Array.isArray(data.pools) ? data.pools : [];
+        const parsedTier = parseTier(data.subscriptionTier);
+        const isFreeAccount = Boolean(data.isFree) || (parsedTier === 'FREE' && pools.length === 0);
+
+        if (isFreeAccount) {
             return {
                 tier: 'FREE',
                 isFree: true,
@@ -494,9 +502,7 @@
             };
         }
 
-        const raw = String(data.subscriptionTier || 'PRO').toUpperCase();
-        const tier = /TIER2|ULTRA/.test(raw) ? 'ULTRA' : /TIER1|PRO/.test(raw) ? 'PRO' : 'FREE';
-        const pools = Array.isArray(data.pools) ? data.pools : [];
+        const tier = parsedTier;
 
         const pool = (type, windowMs) => {
             const p = pools.find((x) => x?.poolType === type);
@@ -552,7 +558,7 @@
     --gut-danger: #d93025; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
 
     width: 100%;
-    max-width: ${CFG.maxWidth}px;
+    max-width: var(--gut-w, ${CFG.maxWidth}px);
     margin: 2px auto 4px;
     padding: 0 12px;
     position: relative;
@@ -619,7 +625,7 @@
 #gut .gut-strip {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     padding: 6px 10px 5px;
     margin: 0 -10px;
     border-radius: 12px;
@@ -633,50 +639,69 @@
 #gut .gut-strip:active { background: var(--gut-state-press); }
 #gut.is-pinned .gut-strip { background: var(--gut-state); }
 
+/* 固定高度 + scaleY 消除 hover 时的 1px 文字抖动 */
 #gut .gut-bar {
-    height: 3px;
+    height: 4px;
     border-radius: 999px;
     background: var(--gut-track);
     overflow: hidden;
     position: relative;
-    transition: height 0.2s cubic-bezier(0.2, 0, 0, 1);
+    transform: scaleY(0.75);
+    transform-origin: center;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 #gut .gut-strip:hover .gut-bar,
 #gut.is-open .gut-bar,
-#gut.is-generating .gut-bar { height: 4px; }
+#gut.is-generating .gut-bar {
+    transform: scaleY(1);
+}
 
 #gut .gut-fill {
     height: 100%;
     width: 0;
     border-radius: 999px;
+    position: relative;
+    overflow: hidden;
     background: linear-gradient(90deg, var(--lv, var(--gut-primary)), var(--lv-end, var(--gut-primary)));
-    transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s ease, filter 0.3s ease;
+    transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s ease;
 }
 
-#gut:not(.is-generating) .gut-fill[data-level="danger"] {
-    animation: gut-danger-pulse 2s ease-in-out infinite;
+/* 高用量预警呼吸改用 opacity，减少持续重绘 */
+#gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"] {
+    animation: gut-danger-pulse 2.2s ease-in-out infinite;
 }
 @keyframes gut-danger-pulse {
-    0%, 100% { filter: brightness(1); }
-    50%      { filter: brightness(1.16); }
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.66; }
 }
 
+/* 生成流光与加载微光改走伪元素 translateX（纯 GPU 合成层） */
 #gut.is-generating .gut-fill {
     width: 100% !important;
     min-width: 0 !important;
     opacity: 1 !important;
-    background: linear-gradient(90deg, #4285f4 0%, #9b72cb 35%, #d96570 68%, #4285f4 100%);
-    background-size: 200% 100%;
+    background: transparent;
+}
+#gut.is-generating .gut-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    background: linear-gradient(90deg, #4285f4 0%, #9b72cb 17.5%, #d96570 34%, #4285f4 50%, #9b72cb 67.5%, #d96570 84%, #4285f4 100%);
+    will-change: transform;
     animation: gut-flow 1.6s linear infinite;
 }
-@keyframes gut-flow { to { background-position: -200% 0; } }
+@keyframes gut-flow {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+}
 
 #gut.is-done .gut-fill {
     animation: gut-done-flash 0.7s cubic-bezier(0.2, 0, 0, 1);
 }
 @keyframes gut-done-flash {
     0%   { filter: brightness(1); }
-    40%  { filter: brightness(1.55); }
+    40%  { filter: brightness(1.5); }
     100% { filter: brightness(1); }
 }
 
@@ -685,11 +710,18 @@
     width: 100% !important;
     min-width: 0 !important;
     opacity: 0.45 !important;
-    background: linear-gradient(90deg, var(--gut-track) 0%, var(--gut-text-3) 50%, var(--gut-track) 100%);
-    background-size: 200% 100%;
-    animation: gut-shimmer 1.5s linear infinite;
+    background: transparent;
 }
-@keyframes gut-shimmer { to { background-position: -200% 0; } }
+#gut.is-loading:not(.is-generating) .gut-fill::after,
+#gut.is-loading .gut-row-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    background: linear-gradient(90deg, var(--gut-track) 0%, var(--gut-text-3) 25%, var(--gut-track) 50%, var(--gut-text-3) 75%, var(--gut-track) 100%);
+    will-change: transform;
+    animation: gut-flow 1.5s linear infinite;
+}
 
 #gut .gut-meta {
     display: flex;
@@ -756,14 +788,13 @@
 #gut.is-open .gut-chevron { transform: rotate(180deg); opacity: 1; color: var(--gut-text-2); }
 #gut.is-pinned .gut-chevron { color: var(--gut-primary); }
 
-/* ── 悬浮面板 ── */
+/* ── 悬浮面板（overflow: visible 彻底消除滚动条并保留底部防断触桥接） ── */
 #gut .gut-panel {
     position: absolute;
     left: 2px; right: 2px; width: auto;
     bottom: calc(100% + 8px);
-    max-height: calc(100dvh - 130px);
-    overflow-y: auto;
-    padding: 16px 18px 14px;
+    overflow: visible;
+    padding: 15px 16px 13px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -778,6 +809,13 @@
     transform-origin: center bottom;
     transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.2s;
     z-index: 1001;
+}
+@supports (background: color-mix(in srgb, white 90%, transparent)) {
+    #gut .gut-panel {
+        background: color-mix(in srgb, var(--gut-surface-high) 92%, transparent);
+        backdrop-filter: blur(16px) saturate(1.2);
+        -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    }
 }
 #gut.is-open .gut-panel {
     opacity: 1;
@@ -834,11 +872,20 @@
     background: var(--gut-state);
     color: var(--gut-text-2);
 }
+#gut .gut-tier[data-tier="PLUS"] {
+    background: rgba(0, 123, 131, 0.12);
+    color: #007b83;
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="PLUS"] {
+    background: rgba(120, 217, 236, 0.16);
+    color: #78d9ec;
+}
 #gut .gut-tier[data-tier="PRO"] {
     background: var(--gut-primary-bg);
     color: var(--gut-primary-on-bg);
 }
-#gut .gut-tier[data-tier="ULTRA"] {
+#gut .gut-tier[data-tier="ULTRA"],
+#gut .gut-tier[data-tier="ULTRA_LITE"] {
     background: linear-gradient(135deg, rgba(66, 133, 244, 0.16), rgba(155, 114, 203, 0.2), rgba(217, 101, 112, 0.16));
     color: var(--gut-text);
     border: 1px solid rgba(155, 114, 203, 0.28);
@@ -877,8 +924,18 @@
 #gut .gut-refresh[aria-busy="true"] svg { animation: gut-spin 0.75s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes gut-spin { to { transform: rotate(360deg); } }
 
-/* ── 用量卡片 ── */
-#gut .gut-rows { display: flex; flex-direction: column; gap: 10px; }
+/* ── 用量卡片：桌面双列紧凑网格，极端矮屏无滚动条滚动 ── */
+#gut .gut-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-height: max(120px, calc(100dvh - 210px));
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+#gut .gut-rows::-webkit-scrollbar {
+    display: none;
+}
 #gut .gut-row {
     display: flex;
     flex-direction: column;
@@ -889,7 +946,17 @@
     border: 1px solid var(--gut-border);
     transition: border-color 0.3s ease;
 }
-#gut .gut-row[data-reset="soon"] { border-color: var(--gut-warn-t); }
+#gut .gut-row:only-child {
+    grid-column: 1 / -1;
+}
+#gut .gut-row[data-reset="soon"] {
+    border-color: var(--gut-warn);
+}
+@supports (border-color: color-mix(in srgb, orange 55%, transparent)) {
+    #gut .gut-row[data-reset="soon"] {
+        border-color: color-mix(in srgb, var(--gut-warn) 55%, transparent);
+    }
+}
 
 #gut .gut-row-head {
     display: flex;
@@ -899,8 +966,10 @@
 }
 #gut .gut-row-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
 #gut .gut-row-title { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--gut-text); }
-#gut .gut-row-win { font-size: 12px; font-weight: 400; color: var(--gut-text-3); }
-#gut .gut-row-elapsed { font-size: 11.5px; font-weight: 400; color: var(--gut-text-3); opacity: 0.9; }
+#gut .gut-row-win { font-size: 11.5px; font-weight: 400; color: var(--gut-text-3); }
+#gut .gut-row-elapsed { font-size: 11px; font-weight: 400; color: var(--gut-text-3); opacity: 0.9; transition: color 0.2s ease; }
+#gut .gut-row[data-pace="fast"] .gut-row-elapsed { color: var(--gut-warn-t); opacity: 1; }
+
 #gut .gut-row-pct {
     font-size: 13.5px;
     line-height: 18px;
@@ -925,6 +994,8 @@
     width: 0;
     max-width: 100%;
     border-radius: 999px;
+    position: relative;
+    overflow: hidden;
     background: linear-gradient(90deg, var(--lv, var(--gut-primary)), var(--lv-end, var(--gut-primary)));
     transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s;
 }
@@ -937,7 +1008,11 @@
     box-shadow: 0 0 0 2px var(--gut-surface);
     opacity: 0.78;
     transform: translateX(-1px);
-    transition: left 0.55s cubic-bezier(0.2, 0, 0, 1), width 0.15s ease, opacity 0.15s ease;
+    transition: left 0.55s cubic-bezier(0.2, 0, 0, 1), width 0.15s ease, opacity 0.15s ease, background-color 0.2s ease;
+}
+#gut .gut-row[data-pace="fast"] .gut-row-tick {
+    background: var(--gut-warn);
+    opacity: 0.95;
 }
 #gut .gut-row-tick::after {
     content: '';
@@ -954,7 +1029,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 16px;
     color: var(--gut-text-3);
 }
@@ -1043,6 +1118,9 @@
 
 #gut .gut-link { color: var(--gut-primary); font-weight: 500; flex-shrink: 0; }
 
+@media (max-width: 580px) {
+    #gut .gut-rows { grid-template-columns: 1fr; }
+}
 @media (max-width: 520px) {
     #gut .gut-sub, #gut .gut-sub-dot, #gut .gut-account, #gut .gut-last-reply { display: none !important; }
     #gut .gut-meta-right { max-width: 52%; }
@@ -1050,12 +1128,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
     #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
-    #gut.is-generating .gut-fill,
+    #gut.is-generating .gut-fill::after,
     #gut.is-generating .gut-live-dot,
-    #gut.is-loading .gut-fill,
-    #gut.is-loading .gut-row-fill,
+    #gut.is-loading .gut-fill::after,
+    #gut.is-loading .gut-row-fill::after,
     #gut.is-loading .gut-status-dot,
-    #gut:not(.is-generating) .gut-fill[data-level="danger"],
+    #gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"],
     #gut.is-done .gut-fill { animation: none !important; }
 }
         `;
@@ -1064,7 +1142,7 @@
 
     /* ───────────────────────── UI 构建 ───────────────────────── */
 
-    const TIER_LABEL = { PRO: 'Pro', ULTRA: 'Ultra', FREE: 'Free' };
+    const TIER_LABEL = { PLUS: 'Plus', PRO: 'Pro', ULTRA: 'Ultra', ULTRA_LITE: 'Ultra Lite', FREE: 'Free' };
 
     function buildRow(titleKey, winKey) {
         const r = {};
@@ -1177,7 +1255,7 @@
 
         u.root = h('div', { id: ID, class: 'is-loading' }, u.strip, u.panel, u.live);
 
-        /* 交互 */
+        /* 交互：悬停预览 / 点击常驻条切换展开 / 图钉按钮真正固定 */
         u.root.addEventListener('pointerenter', (e) => {
             if (e.pointerType === 'touch') return;
             S.hovered = true;
@@ -1191,20 +1269,24 @@
             if (e.pointerType === 'touch') return;
             S.hovered = false;
             clearTimeout(S.openTimer);
-            if (S.open && !S.pinned) S.closeTimer = setTimeout(() => closePanel(), CFG.hoverCloseDelay);
+            if (S.open && !S.pinned && !S.sticky) {
+                S.closeTimer = setTimeout(() => closePanel(), CFG.hoverCloseDelay);
+            }
         });
-        u.strip.addEventListener('click', togglePin);
+        u.strip.addEventListener('click', toggleStrip);
         u.strip.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                togglePin();
+                toggleStrip();
             }
         });
         u.pinBtn.addEventListener('click', () => {
             if (!S.pinned) {
+                S.sticky = true;
                 setPinned(true);
             } else {
                 setPinned(false);
+                S.sticky = false;
                 if (!S.hovered) closePanel();
             }
         });
@@ -1257,7 +1339,7 @@
         if (!S.user || (freshUser.usagePath === S.user.usagePath && freshUser.email && !S.user.email)) {
             S.user = freshUser;
         }
-        render();
+        render(true);
         if (S.error || Date.now() - S.lastFetchAt > CFG.hoverRefreshGap) refresh(true);
     }
 
@@ -1265,6 +1347,7 @@
         clearTimeout(S.openTimer);
         clearTimeout(S.closeTimer);
         S.open = false;
+        S.sticky = false;
         setPinned(false);
         if (!S.ui) return;
         S.ui.root.classList.remove('is-open');
@@ -1273,16 +1356,16 @@
         if (restoreFocus) S.ui.strip.focus({ preventScroll: true });
     }
 
-    function togglePin() {
-        if (S.open && S.pinned) {
+    function toggleStrip() {
+        if (S.open && (S.sticky || S.pinned)) {
             closePanel();
         } else {
-            setPinned(true);
+            S.sticky = true;
             openPanel();
         }
     }
 
-    /* ───────────────────────── 渲染 ───────────────────────── */
+    /* ───────────────────────── 渲染（拆分为常驻条与面板按需渲染） ───────────────────────── */
 
     function extractCleanText(el) {
         if (!el) return '';
@@ -1311,6 +1394,7 @@
 
         if (p?.isFree) {
             row.root.dataset.level = 'ok';
+            row.root.dataset.pace = '';
             setText(row.pct, 'Free');
             row.fill.style.width = '0%';
             row.fill.style.minWidth = '0';
@@ -1330,17 +1414,20 @@
         setText(row.pct, p ? `${fmtPct(pctVal)}%` : '--');
         row.fill.style.width = `${pctVal}%`;
         row.fill.style.minWidth = pctVal > 0 ? '7px' : '0';
-        row.fill.style.opacity = pctVal > 0 ? '1' : '0';
+        row.fill.style.opacity = pctVal > 0 ? '' : '0';
         row.track.setAttribute('aria-valuenow', String(Math.round(pctVal)));
 
         if (p && p.elapsed != null) {
             const elapsedPct = Math.round(p.elapsed * 100);
+            const fastPace = pctVal >= 10 && pctVal > elapsedPct + 5;
+            row.root.dataset.pace = fastPace ? 'fast' : '';
             row.tick.style.display = '';
             row.tick.style.left = `${p.elapsed * 100}%`;
             row.tick.title = t('elapsedTip', elapsedPct);
             row.elapsed.hidden = false;
             setText(row.elapsed, `· ${t('elapsedShort', elapsedPct)}`);
         } else {
+            row.root.dataset.pace = '';
             row.tick.style.display = 'none';
             row.elapsed.hidden = true;
         }
@@ -1381,18 +1468,24 @@
         }
     }
 
-    let lastAnnouncedLevel = '';
-    function announceLevel(level, pct) {
-        if (!S.ui?.live || level === lastAnnouncedLevel) return;
-        lastAnnouncedLevel = level;
+    let lastAnnouncedKey = '';
+    function announceLevel(kind, pct) {
+        if (!S.ui?.live) return;
+        const key = kind === 'error' ? 'error' : `${kind}:${pct >= 100 ? 'full' : ''}`;
+        if (key === lastAnnouncedKey) return;
+        lastAnnouncedKey = key;
+        if (kind === 'error') {
+            setText(S.ui.live, t('failedShort'));
+            return;
+        }
         const p = Math.round(pct);
         if (pct >= 100) setText(S.ui.live, t('announceExhausted'));
-        else if (level === 'danger') setText(S.ui.live, t('announceDanger', p));
-        else if (level === 'warn') setText(S.ui.live, t('announceWarn', p));
+        else if (kind === 'danger') setText(S.ui.live, t('announceDanger', p));
+        else if (kind === 'warn') setText(S.ui.live, t('announceWarn', p));
         else setText(S.ui.live, `${t('s5h')} ${p}%`);
     }
 
-    function render() {
+    function renderStrip() {
         const u = S.ui;
         if (!u) return;
 
@@ -1406,9 +1499,26 @@
         const sesPct = ses ? ses.pct : 0;
         u.fill.style.width = `${sesPct}%`;
         u.fill.style.minWidth = sesPct > 0 ? '4px' : '0';
-        u.fill.style.opacity = sesPct > 0 ? '1' : '0';
+        u.fill.style.opacity = sesPct > 0 ? '' : '0';
         u.fill.dataset.level = ses?.level || 'ok';
         u.bar.setAttribute('aria-valuenow', String(Math.round(sesPct)));
+
+        u.strip.setAttribute('aria-label',
+            `${t('tip')}: ${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%, ${t('week')} ${wk ? fmtPct(wk.pct) : '--'}%`);
+
+        paintMeta();
+
+        if (S.error) announceLevel('error', 0);
+        else if (ses) announceLevel(ses.pct >= 100 ? 'danger' : ses.level, ses.pct);
+    }
+
+    function renderPanel() {
+        const u = S.ui;
+        if (!u) return;
+
+        const v = S.view;
+        const ses = v?.session;
+        const wk = v?.weekly;
 
         if (v?.tier && TIER_LABEL[v.tier]) {
             u.tierBadge.hidden = false;
@@ -1449,14 +1559,11 @@
         } else {
             u.lastReplyEl.hidden = true;
         }
+    }
 
-        u.strip.setAttribute('aria-label',
-            `${t('tip')}: ${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%, ${t('week')} ${wk ? fmtPct(wk.pct) : '--'}%`);
-
-        paintMeta();
-
-        if (S.error) announceLevel('danger', 0);
-        else if (ses) announceLevel(ses.pct >= 100 ? 'danger' : ses.level, ses.pct);
+    function render(forcePanel = false) {
+        renderStrip();
+        if (S.open || forcePanel) renderPanel();
     }
 
     function paintMeta() {
@@ -1469,12 +1576,12 @@
 
         let main, sub = '', plan = '', tone = '', mainLevel = '', planLevel = 'ok';
 
-        if (S.mode === 'live') {
+        if (S.mode === 'live' && g) {
             const sec = Math.floor((Date.now() - g.start) / 1000);
             main = `${t('generating')} ${fmtElapsed(sec)}`;
             sub = g.chars ? t('chars', g.chars.toLocaleString()) : '';
             plan = t('responding', S.currentModel);
-        } else if (S.mode === 'done') {
+        } else if (S.mode === 'done' && g) {
             const sec = Math.max(1, Math.round((g.end - g.start) / 1000));
             const charsStr = g.chars ? t('chars', g.chars.toLocaleString()) : '';
             main = `${t('done')} ${fmtElapsed(sec)}`;
@@ -1557,8 +1664,16 @@
         const now = Date.now();
         if (now - stopCache.at < 250) return stopCache.el;
         let found = null;
-        for (const b of document.querySelectorAll(STOP_SEL)) {
-            if (!b.closest('model-response, response-container, message-content')) { found = b; break; }
+        const scope = S.areaContainer?.isConnected ? S.areaContainer : S.anchor?.isConnected ? S.anchor : null;
+        if (scope) {
+            found = scope.querySelector(STOP_SEL);
+        } else {
+            for (const b of document.querySelectorAll(STOP_SEL)) {
+                if (!b.closest('model-response, response-container, message-content')) {
+                    found = b;
+                    break;
+                }
+            }
         }
         stopCache.el = found;
         stopCache.at = now;
@@ -1576,15 +1691,42 @@
         return nodes.length ? nodes[nodes.length - 1] : null;
     }
 
-    function countLastResponse(g) {
+    function getTextSig(txt) {
+        const len = txt.length;
+        return len <= 64 ? `${len}:${txt}` : `${len}:${txt.slice(0, 32)}:${txt.slice(-32)}`;
+    }
+
+    function countCleanChars(root) {
+        if (!root) return 0;
+        let total = 0;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                if (node.nodeType === 1) {
+                    return node.matches('mat-icon, svg, button, [aria-hidden="true"], .code-block-decoration')
+                        ? NodeFilter.FILTER_REJECT
+                        : NodeFilter.FILTER_SKIP;
+                }
+                return NodeFilter.FILTER_ACCEPT;
+            },
+        });
+        let n;
+        while ((n = walker.nextNode())) {
+            const val = n.nodeValue;
+            if (val && val.trim()) total += val.length;
+        }
+        return total;
+    }
+
+    function countLastResponse(g, clean = false) {
         const last = getLastResponseEl();
         if (!last) return 0;
-        const txt = last.textContent.trim();
         if (g && last === g.prevLastEl && !g.inPlaceChanged) {
-            if (txt === g.prevLastText) return 0;
+            const raw = last.textContent;
+            if (getTextSig(raw) === g.prevLastSig) return 0;
             g.inPlaceChanged = true;
+            return clean ? countCleanChars(last) : raw.length;
         }
-        return txt.length;
+        return clean ? countCleanChars(last) : last.textContent.length;
     }
 
     function startLive() {
@@ -1594,6 +1736,8 @@
         detectCurrentModel(true);
 
         const prevLast = getLastResponseEl();
+        const prevTxt = prevLast ? prevLast.textContent : '';
+
         S.mode = 'live';
         S.gen = {
             start: Date.now(),
@@ -1604,7 +1748,7 @@
             syncing: false,
             delta: null,
             prevLastEl: prevLast,
-            prevLastText: prevLast ? prevLast.textContent.trim() : '',
+            prevLastSig: getTextSig(prevTxt),
             inPlaceChanged: false,
         };
         S.ui.root.classList.add('is-generating');
@@ -1619,7 +1763,7 @@
 
         if (findStopBtn()) {
             g.idleSince = 0;
-            g.chars = countLastResponse(g);
+            g.chars = countLastResponse(g, false);
             paintMeta();
         } else if (!g.idleSince) {
             g.idleSince = Date.now();
@@ -1633,8 +1777,14 @@
         const g = S.gen;
         if (!g) return;
         g.end = Date.now();
-        g.chars = Math.max(g.chars, countLastResponse(g));
-        g.syncing = true;
+        const cleanChars = countLastResponse(g, true);
+        if (cleanChars > 0) g.chars = cleanChars;
+
+        // 及时释放对历史 DOM 节点的引用，避免 SPA 切换对话时造成内存泄漏
+        g.prevLastEl = null;
+        g.prevLastSig = '';
+
+        g.syncing = !S.view?.isFree;
         S.mode = 'done';
         S.ui.root.classList.remove('is-generating');
         S.ui.root.classList.add('is-done');
@@ -1645,20 +1795,23 @@
 
     async function syncAfterReply(g) {
         const alive = () => S.gen === g && S.mode === 'done';
-        const before = g.basePct;
-        const waits = [1200, 2200, 3200];
 
-        for (const wait of waits) {
-            await sleep(wait);
-            if (!alive()) return;
+        if (!S.view?.isFree) {
+            const before = g.basePct;
+            const waits = [1200, 2200, 3200];
 
-            await fetchUsage(true);
-            if (!alive()) return;
+            for (const wait of waits) {
+                await sleep(wait);
+                if (!alive()) return;
 
-            const after = compute(S.data)?.session?.pct;
-            if (before != null && after != null && after > before + 0.04) {
-                g.delta = after - before;
-                break;
+                await fetchUsage(true);
+                if (!alive()) return;
+
+                const after = compute(S.data)?.session?.pct;
+                if (before != null && after != null && after > before + 0.04) {
+                    g.delta = after - before;
+                    break;
+                }
             }
         }
 
@@ -1672,12 +1825,13 @@
         S.doneTimer = setTimeout(() => {
             if (S.gen === g && S.mode === 'done') {
                 S.mode = 'idle';
+                S.gen = null;
                 paintMeta();
             }
         }, CFG.doneHold);
     }
 
-    /* ───────────────────────── 挂载与生命周期 ───────────────────────── */
+    /* ───────────────────────── 挂载与轻量化监听 ───────────────────────── */
 
     function syncTheme() {
         if (!S.ui) return;
@@ -1685,6 +1839,70 @@
         const dark = has('dark-theme') ? true : has('light-theme') ? false : matchMedia('(prefers-color-scheme: dark)').matches;
         const v = dark ? 'dark' : 'light';
         if (S.ui.root.dataset.theme !== v) S.ui.root.dataset.theme = v;
+    }
+
+    function observeAnchorSize(anchor) {
+        if (!window.ResizeObserver || !anchor || S.resizeObsTarget === anchor) return;
+        S.resizeObs?.disconnect();
+        S.resizeObsTarget = anchor;
+        S.resizeObs = new ResizeObserver((entries) => {
+            const entry = entries[0];
+            const w = Math.round(entry?.borderBoxSize?.[0]?.inlineSize || entry?.contentRect?.width || 0);
+            if (w >= 240 && Math.abs(w - S.lastAnchorW) >= 2) {
+                S.lastAnchorW = w;
+                S.ui?.root.style.setProperty('--gut-w', `${w}px`);
+            }
+        });
+        S.resizeObs.observe(anchor);
+    }
+
+    function areaTick() {
+        fixQuotaBannerTimezone();
+        if (S.ui && S.mode !== 'live' && findStopBtn()) startLive();
+    }
+
+    function setupAreaObserver(container) {
+        if (!container || S.areaObsTarget === container) return;
+        S.areaObserver?.disconnect();
+        S.areaObsTarget = container;
+        S.areaObserver = new MutationObserver((records) => {
+            if (S.ui && records.every((r) => S.ui.root.contains(r.target))) return;
+            if (S.areaTickTimer) return;
+            S.areaTickTimer = setTimeout(() => {
+                S.areaTickTimer = 0;
+                areaTick();
+            }, CFG.tickDelay);
+        });
+        S.areaObserver.observe(container, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['aria-label'],
+        });
+    }
+
+    function stopBootObserver() {
+        if (S.bootObserver) {
+            S.bootObserver.disconnect();
+            S.bootObserver = null;
+        }
+    }
+
+    function ensureBootObserver() {
+        if (S.bootObserver || !document.body) return;
+        S.bootObserver = new MutationObserver(() => {
+            scheduleAttach();
+        });
+        S.bootObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    function setupThemeObserver() {
+        if (S.themeObserver) return;
+        S.themeObserver = new MutationObserver(syncTheme);
+        S.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        if (document.body) {
+            S.themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
     }
 
     function findAnchor() {
@@ -1708,6 +1926,13 @@
         const rect = a.getBoundingClientRect();
         if (rect.width < 200 || rect.height < 20) return;
 
+        S.areaContainer = container;
+        const w = Math.round(rect.width);
+        if (w >= 240) {
+            S.lastAnchorW = w;
+            root.style.setProperty('--gut-w', `${w}px`);
+        }
+
         const toggle = container.querySelector('chat-spark-toggle');
         if (toggle?.parentNode === container) {
             if (toggle.previousElementSibling !== root) container.insertBefore(root, toggle);
@@ -1716,18 +1941,24 @@
         }
 
         root.classList.add('is-ready');
+        stopBootObserver();
+        observeAnchorSize(a);
+        setupAreaObserver(container);
     }
 
     function attach() {
         const anchor = S.anchor?.isConnected ? S.anchor : findAnchor();
-        if (!anchor) return;
+        if (!anchor) {
+            ensureBootObserver();
+            return;
+        }
         S.anchor = anchor;
 
         if (!S.ui) {
             S.ui = buildUI();
             syncTheme();
             place();
-            render();
+            render(true);
             refresh(true);
             return;
         }
@@ -1746,23 +1977,27 @@
             : setTimeout(run, 50);
     }
 
-    function tick() {
-        if (!S.anchor?.isConnected) {
+    function healthTick() {
+        if (document.hidden) return;
+        if (!S.anchor?.isConnected || !S.ui?.root.isConnected) {
             S.ui?.root.classList.remove('is-ready');
+            S.areaObserver?.disconnect();
+            S.areaObsTarget = null;
+            S.resizeObs?.disconnect();
+            S.resizeObsTarget = null;
+            ensureBootObserver();
             scheduleAttach();
-        } else if (!S.ui?.root.isConnected) {
-            scheduleAttach();
+            return;
         }
-        syncTheme();
-        fixQuotaBannerTimezone();
 
-        if (S.user && !S.user.email) {
+        if (S.user && !S.user.email && S.emailTries < 8) {
+            S.emailTries++;
             const fresh = getCurrentUser();
             if (fresh.usagePath !== S.user.usagePath) {
                 refresh(true);
             } else if (fresh.email) {
                 S.user = fresh;
-                if (S.ui) render();
+                if (S.open) renderPanel();
             }
         }
 
@@ -1778,21 +2013,11 @@
         if (stale && S.mode !== 'live') refresh(true);
     }
 
-    function setupObserver() {
-        S.observer = new MutationObserver((records) => {
-            if (S.ui && records.every((r) => S.ui.root.contains(r.target))) return;
-            if (S.tickTimer) return;
-            S.tickTimer = setTimeout(() => {
-                S.tickTimer = 0;
-                tick();
-            }, CFG.tickDelay);
-        });
-
-        const start = () => S.observer.observe(document.body, {
-            childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-label'],
-        });
-        if (document.body) start();
-        else document.addEventListener('DOMContentLoaded', start, { once: true });
+    function onRouteChange() {
+        S.emailTries = 0;
+        scheduleAttach();
+        const newUser = getCurrentUser();
+        if (S.user && S.user.usagePath !== newUser.usagePath) refresh(true);
     }
 
     function setupHooks() {
@@ -1800,31 +2025,26 @@
             const original = history[method];
             history[method] = function (...args) {
                 const res = original.apply(this, args);
-                scheduleAttach();
-                const newUser = getCurrentUser();
-                if (S.user && S.user.usagePath !== newUser.usagePath) refresh(true);
+                onRouteChange();
                 return res;
             };
         }
-        window.addEventListener('popstate', () => {
-            scheduleAttach();
-            const newUser = getCurrentUser();
-            if (S.user && S.user.usagePath !== newUser.usagePath) refresh(true);
-        }, { passive: true });
+        window.addEventListener('popstate', onRouteChange, { passive: true });
         window.addEventListener('hashchange', scheduleAttach, { passive: true });
+
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) return;
             scheduleAttach();
-            refresh(true);
+            refresh(false);
         }, { passive: true });
         window.addEventListener('focus', () => refresh(false), { passive: true });
         window.addEventListener('blur', () => {
             S.hovered = false;
-            if (S.open && !S.pinned) closePanel();
+            if (S.open && !S.pinned && !S.sticky) closePanel();
         }, { passive: true });
 
         document.addEventListener('pointerdown', (e) => {
-            if (!S.open || !S.ui) return;
+            if (!S.open || !S.ui || S.pinned) return;
             const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
             if (!path.includes(S.ui.root) && !S.ui.root.contains(e.target)) closePanel();
         }, true);
@@ -1842,14 +2062,15 @@
         const start = () => {
             injectStyle();
             setupHooks();
-            setupObserver();
+            setupThemeObserver();
+            ensureBootObserver();
             scheduleAttach();
 
             setInterval(() => {
                 if (!document.hidden && S.mode !== 'live') refresh(false);
             }, CFG.pollInterval);
             setInterval(slowTick, 15_000);
-            setInterval(() => { if (!document.hidden) tick(); }, 1000);
+            setInterval(healthTick, 1500);
         };
 
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
