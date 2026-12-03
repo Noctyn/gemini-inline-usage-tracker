@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.7.0
+// @version      2.7.1
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -780,7 +780,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 6px 12px 7px;
+    padding: 8px 16px 7px;
     margin: 0 -12px;
     border-radius: 12px;
     cursor: pointer;
@@ -950,7 +950,7 @@
 #gut .gut-panel {
     position: absolute;
     left: 0; right: 0; width: auto;
-    bottom: calc(100% + 6px);
+    bottom: 100%;
     overflow: visible;
     padding: 14px 16px 12px;
     display: flex;
@@ -967,19 +967,23 @@
     transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.2s;
     z-index: 1001;
 }
-@supports (background: color-mix(in srgb, white 90%, transparent)) {
-    #gut .gut-panel {
-        background: color-mix(in srgb, var(--gut-surface-high) 92%, transparent);
-        backdrop-filter: blur(16px) saturate(1.2);
-        -webkit-backdrop-filter: blur(16px) saturate(1.2);
-    }
-}
+/* 面板展开时压在输入框上，必须完全不透明，否则输入框/占位文字会淡淡透上来 */
 #gut.is-open .gut-panel {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
     transform: translateY(0);
     transition: opacity 0.18s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.22s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
+}
+/* 展开时面板下沿直接贴住常驻条，中间不留能看到输入框底色的缝 */
+#gut.is-open .gut-panel {
+    box-shadow: 0 -6px 26px rgba(15, 23, 42, 0.10), 0 0 0 1px var(--gut-border);
+}
+#gut.is-open .gut-strip {
+    background: transparent;
+}
+#gut[data-theme="dark"].is-open .gut-panel {
+    box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--gut-border);
 }
 #gut:not(.is-open) .gut-panel, #gut:not(.is-open) .gut-panel * {
     pointer-events: none !important;
