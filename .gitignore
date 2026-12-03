@@ -3,5 +3,5 @@
 *.pyc
 __pycache__/
 .patchright-cli/
-verify/panel.png
+verify/*.png
 .workbuddy/

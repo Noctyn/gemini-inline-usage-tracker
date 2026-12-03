@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.6.3
+// @version      2.7.0
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -695,7 +695,7 @@
     --gut-state-press: rgba(31, 31, 31, 0.11);
     --gut-divider: var(--gem-sys-color-outline-variant, rgba(196, 199, 197, 0.65));
     --gut-border: rgba(31, 31, 31, 0.08);
-    --gut-shadow: 0 8px 28px rgba(0, 0, 0, 0.11), 0 2px 6px rgba(0, 0, 0, 0.06);
+    --gut-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
     --gut-primary: var(--gem-sys-color-primary, #0b57d0);
     --gut-primary-end: #1a73e8;
     --gut-primary-bg: var(--gem-sys-color-primary-container, #d3e3fd);
@@ -703,6 +703,11 @@
     --gut-ok-dot: #188038;
     --gut-warn: #e37400;   --gut-warn-t: #b06000;   --gut-warn-bg: rgba(249, 171, 0, 0.14);
     --gut-danger: #d93025; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
+
+    /* 卡片底色：向主色借一点，避免面板与卡片同为灰白、层次发闷 */
+    --gut-card: #f7f9fc;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 4%, var(--gut-surface-high));
+    --gut-num: 19px;
 
     width: 100%;
     max-width: var(--gut-w, ${CFG.maxWidth}px);
@@ -748,6 +753,8 @@
     --gut-ok-dot: #81c995;
     --gut-warn: #fdd663;   --gut-warn-t: #fdd663;   --gut-warn-bg: rgba(253, 214, 99, 0.15);
     --gut-danger: #f28b82; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
+    --gut-card: #24262a;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 8%, var(--gut-surface-high));
 }
 
 #gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
@@ -772,9 +779,9 @@
 #gut .gut-strip {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 6px 10px 5px;
-    margin: 0 -10px;
+    gap: 6px;
+    padding: 6px 12px 7px;
+    margin: 0 -12px;
     border-radius: 12px;
     cursor: pointer;
     user-select: none;
@@ -788,15 +795,18 @@
 
 /* 固定高度 + scaleY 消除 hover 时的 1px 文字抖动 */
 #gut .gut-bar {
-    height: 4px;
+    order: 2;
+    height: 3px;
+    margin: 0 1px;
     border-radius: 999px;
-    background: var(--gut-track);
+    background: rgba(31, 31, 31, 0.09);
     overflow: hidden;
     position: relative;
-    transform: scaleY(0.75);
+    transform: scaleY(0.9);
     transform-origin: center;
-    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease;
 }
+#gut[data-theme="dark"] .gut-bar { background: rgba(227, 227, 227, 0.14); }
 #gut .gut-strip:hover .gut-bar,
 #gut.is-open .gut-bar,
 #gut.is-generating .gut-bar {
@@ -871,6 +881,7 @@
 }
 
 #gut .gut-meta {
+    order: 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -938,22 +949,21 @@
 /* ── 悬浮面板（overflow: visible 彻底消除滚动条并保留底部防断触桥接） ── */
 #gut .gut-panel {
     position: absolute;
-    left: 2px; right: 2px; width: auto;
-    bottom: calc(100% + 8px);
+    left: 0; right: 0; width: auto;
+    bottom: calc(100% + 6px);
     overflow: visible;
-    padding: 15px 16px 13px;
+    padding: 14px 16px 12px;
     display: flex;
     flex-direction: column;
     gap: 12px;
     background: var(--gut-surface-high);
     border: 1px solid var(--gut-border);
-    border-radius: 22px;
+    border-radius: 18px;
     box-shadow: var(--gut-shadow);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateY(8px) scale(0.985);
-    transform-origin: center bottom;
+    transform: translateY(6px);
     transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.2s;
     z-index: 1001;
 }
@@ -968,7 +978,7 @@
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
     transition: opacity 0.18s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.22s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
 }
 #gut:not(.is-open) .gut-panel, #gut:not(.is-open) .gut-panel * {
@@ -983,15 +993,15 @@
 
 #gut .gut-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    margin: -2px -4px -2px 0;
+    gap: 12px;
+    margin: 0;
 }
 #gut .gut-head-left {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: flex-start;
+    gap: 10px;
     min-width: 0;
     flex: 1;
 }
@@ -999,22 +1009,25 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px; height: 20px;
+    width: 22px; height: 22px;
+    margin-top: 1px;
     flex-shrink: 0;
 }
-#gut .gut-gemini-logo { width: 20px; height: 20px; display: block; object-fit: contain; }
+#gut .gut-gemini-logo { width: 22px; height: 22px; display: block; object-fit: contain; }
 #gut .gut-sparkle-fallback { color: var(--gut-primary); }
-#gut .gut-title { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--gut-text); flex-shrink: 0; }
+#gut .gut-head-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#gut .gut-head-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#gut .gut-title { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.1px; color: var(--gut-text); flex-shrink: 0; }
 
 #gut .gut-tier {
     display: inline-flex;
     align-items: center;
-    height: 19px;
+    height: 18px;
     padding: 0 7px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.2px;
+    letter-spacing: 0.3px;
     flex-shrink: 0;
     background: var(--gut-state);
     color: var(--gut-text-2);
@@ -1033,14 +1046,18 @@
 }
 #gut .gut-tier[data-tier="ULTRA"],
 #gut .gut-tier[data-tier="ULTRA_LITE"] {
-    background: linear-gradient(135deg, rgba(66, 133, 244, 0.16), rgba(155, 114, 203, 0.2), rgba(217, 101, 112, 0.16));
-    color: var(--gut-text);
-    border: 1px solid rgba(155, 114, 203, 0.28);
+    background: rgba(155, 114, 203, 0.14);
+    color: #6b4aa8;
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="ULTRA"],
+#gut[data-theme="dark"] .gut-tier[data-tier="ULTRA_LITE"] {
+    background: rgba(155, 114, 203, 0.22);
+    color: #cbb6f0;
 }
 
 #gut .gut-account {
     font-size: 11.5px;
-    line-height: 16px;
+    line-height: 15px;
     color: var(--gut-text-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1048,10 +1065,10 @@
     min-width: 0;
 }
 
-#gut .gut-head-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+#gut .gut-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-top: -3px; }
 
 #gut .gut-icon-btn {
-    width: 32px; height: 32px; border-radius: 50%;
+    width: 30px; height: 30px; border-radius: 50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1086,12 +1103,12 @@
 #gut .gut-row {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    padding: 12px 14px;
-    border-radius: 16px;
-    background: var(--gut-surface);
-    border: 1px solid var(--gut-border);
-    transition: border-color 0.3s ease;
+    gap: 10px;
+    padding: 13px 14px 12px;
+    border-radius: 14px;
+    background: var(--gut-card);
+    border: 1px solid transparent;
+    transition: border-color 0.3s ease, background-color 0.2s ease;
 }
 #gut .gut-row:only-child {
     grid-column: 1 / -1;
@@ -1107,34 +1124,37 @@
 
 #gut .gut-row-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 8px;
 }
-#gut .gut-row-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
+#gut .gut-row-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 6px; min-width: 0; }
 #gut .gut-row-title { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--gut-text); }
-#gut .gut-row-win { font-size: 11.5px; font-weight: 400; color: var(--gut-text-3); }
-#gut .gut-row-elapsed { font-size: 11px; font-weight: 400; color: var(--gut-text-3); opacity: 0.9; transition: color 0.2s ease; }
+#gut .gut-row-win { font-size: 11px; font-weight: 400; color: var(--gut-text-3); }
+#gut .gut-row-elapsed { font-size: 10.5px; font-weight: 400; color: var(--gut-text-3); opacity: 0.85; transition: color 0.2s ease; }
 #gut .gut-row[data-pace="fast"] .gut-row-elapsed { color: var(--gut-warn-t); opacity: 1; }
 
 #gut .gut-row-pct {
-    font-size: 13.5px;
-    line-height: 18px;
-    font-weight: 600;
-    padding: 1px 7px;
-    margin: -1px -4px -1px 0;
-    border-radius: 8px;
+    font-size: var(--gut-num);
+    line-height: 22px;
+    font-weight: 500;
+    letter-spacing: -0.3px;
+    padding: 0 6px;
+    margin: 0 -6px 0 0;
+    border-radius: 7px;
     background: var(--lv-bg, transparent);
     color: var(--lv-t, var(--gut-text));
     flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
     transition: color 0.3s, background-color 0.3s;
 }
 
 #gut .gut-row-track {
     position: relative;
-    height: 7px;
+    height: 8px;
     border-radius: 999px;
     background: var(--gut-track);
+    box-shadow: inset 0 0 0 1px rgba(31, 31, 31, 0.03);
 }
 #gut .gut-row-fill {
     height: 100%;
@@ -1152,8 +1172,8 @@
     width: 2px;
     border-radius: 999px;
     background: var(--gut-text-2);
-    box-shadow: 0 0 0 2px var(--gut-surface);
-    opacity: 0.78;
+    box-shadow: 0 0 0 2.5px var(--gut-card);
+    opacity: 0.7;
     transform: translateX(-1px);
     transition: left 0.55s cubic-bezier(0.2, 0, 0, 1), width 0.15s ease, opacity 0.15s ease, background-color 0.2s ease;
 }
@@ -1216,7 +1236,8 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding-top: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--gut-border);
     font-size: 12px;
     line-height: 16px;
     color: var(--gut-text-3);
@@ -1271,7 +1292,7 @@
 @media (max-width: 520px) {
     #gut .gut-sub, #gut .gut-sub-dot, #gut .gut-account, #gut .gut-last-reply { display: none !important; }
     #gut .gut-meta-right { max-width: 52%; }
-    #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 20px; }
+    #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
     #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
@@ -1384,9 +1405,11 @@
             h('div', { class: 'gut-head' },
                 h('div', { class: 'gut-head-left' },
                     h('span', { class: 'gut-head-icon' }, logoImg, logoFallback),
-                    h('span', { class: 'gut-title', text: t('panelTitle') }),
-                    (u.tierBadge = h('span', { class: 'gut-tier', hidden: true })),
-                    (u.account = h('span', { class: 'gut-account', hidden: true }))),
+                    h('div', { class: 'gut-head-text' },
+                        h('div', { class: 'gut-head-line' },
+                            h('span', { class: 'gut-title', text: t('panelTitle') }),
+                            (u.tierBadge = h('span', { class: 'gut-tier', hidden: true }))),
+                        (u.account = h('span', { class: 'gut-account', hidden: true })))),
                 h('div', { class: 'gut-head-actions' }, u.pinBtn, u.refreshBtn)),
             h('div', { class: 'gut-rows' }, u.rows.session.root, u.rows.weekly.root),
             h('div', { class: 'gut-foot' },
