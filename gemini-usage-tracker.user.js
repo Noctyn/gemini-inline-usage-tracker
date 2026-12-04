@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.7.3
+// @version      2.8.0
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -12,6 +12,7 @@
 // @match        https://gemini.google.com/*
 // @grant        none
 // @run-at       document-idle
+// @noframes
 // @license      GPL-3.0
 // @downloadURL  https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js
 // @updateURL    https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js
@@ -28,6 +29,7 @@
     const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
     const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
+    const VERSION = '2.8.0';
     const ID = 'gut';
     const SID = 'gut-style';
     const CFG = {
@@ -40,7 +42,7 @@
         fetchTimeout: 12_000,
         warn: 60,
         danger: 80,
-        hoverOpenDelay: 140,
+        hoverOpenDelay: 260,
         hoverCloseDelay: 240,
         doneHold: 5_500,
         lastReplyTtl: 15 * 60_000,
@@ -163,7 +165,6 @@
     const FMT_DATETIME = new Intl.DateTimeFormat(LOCALE, {
         ...TZ_OPT, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: HOUR_CYCLE,
     });
-    const FMT_DAY = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, day: 'numeric' });
     const FMT_ZH_CLOCK = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, hour: '2-digit', minute: '2-digit', hour12: false });
     const FMT_ZH_DATE = new Intl.DateTimeFormat('zh-CN', { ...TZ_OPT, month: 'numeric', day: 'numeric' });
     const TZ_SUFFIX = CFG.timeZone === 'Asia/Shanghai' ? ' (UTC+8)' : '';
@@ -205,7 +206,7 @@
         if (!ts || !Number.isFinite(ts)) return '';
         const d = new Date(ts);
         const timeStr = FMT_ZH_CLOCK.format(d);
-        if (FMT_DAY.format(d) !== FMT_DAY.format(new Date())) {
+        if (FMT_ZH_DATE.format(d) !== FMT_ZH_DATE.format(new Date())) {
             return `${FMT_ZH_DATE.format(d)} ${timeStr}${TZ_SUFFIX}`;
         }
         return `${timeStr}${TZ_SUFFIX}`;
@@ -246,7 +247,8 @@
             if (!txt || !txt.endsWith('重置')) continue;
             if (/^(?:用量)?限额将在.+重置$/.test(txt) && (!TZ_SUFFIX || !txt.includes(TZ_SUFFIX.trim()))) {
                 if (targetStr) {
-                    el.textContent = `用量限额将在 ${targetStr} 重置`;
+                    const nextTxt = `用量限额将在 ${targetStr} 重置`;
+                    if (txt !== nextTxt) el.textContent = nextTxt;
                 } else if (!S.inflight && !S.view?.isFree && now - lastBannerRefreshAt > 10_000) {
                     lastBannerRefreshAt = now;
                     refresh(true);
@@ -321,6 +323,7 @@
         lastReply: null,
         liveTimer: 0,
         doneTimer: 0,
+        doneClassTimer: 0,
 
         open: false,
         sticky: false,
@@ -366,13 +369,19 @@
         const pathPrefix = index === '0' && !match ? '' : `/u/${index}`;
         const usagePath = pathPrefix ? `${pathPrefix}/usage` : '/usage';
 
-        const aria = signOutLink?.getAttribute('aria-label') || '';
+        const aria = signOutLink?.getAttribute('aria-label') ||
+            document.querySelector('a[aria-label*="Google"][aria-label*="@"]')?.getAttribute('aria-label') || '';
         let email = '';
         let name = '';
         const emailMatch = aria.match(/\(([^)]+@[^)]+)\)/);
         if (emailMatch) email = emailMatch[1].trim();
         const nameMatch = aria.match(/Google (?:账号|Account)[：:]\s*([^\n(]+)/);
         if (nameMatch) name = nameMatch[1].trim();
+        if (!email) {
+            const footerInfo = document.querySelector('sidenav-mavatar-footer .mavatar-user-info, .mavatar-footer-left .mavatar-user-info');
+            const fMatch = (footerInfo?.textContent || '').match(/([\w.+-]+@[\w-]+\.[\w.-]+)/);
+            if (fMatch) email = fMatch[1].trim();
+        }
 
         return { index, pathPrefix, usagePath, name, email };
     }
@@ -461,7 +470,29 @@
                 }
 
                 if (!info) {
-                    const hasNullViewer = (Array.isArray(arr) ? arr : []).some((i) => i?.data && i.data.viewer === null);
+                    const list = Array.isArray(arr) ? arr : [];
+                    const hasNullViewer = list.some((i) => i?.data && i.data.viewer === null);
+                    const badge = detectPlanBadge();
+                    const badgePaid = badge && badge !== 'FREE';
+
+                    S.diag = {
+                        at: new Date().toISOString(),
+                        url: targetUrl,
+                        pagePath: location.pathname,
+                        status: res.status,
+                        htmlLen: html.length,
+                        chunkLen: fullChunk.length,
+                        foundInfo: false,
+                        viewerNull: hasNullViewer,
+                        badge,
+                        items: list.length,
+                        keys: list.map((i) => Object.keys(i?.data?.viewer || {}).slice(0, 8)).slice(0, 3),
+                    };
+
+                    if (hasNullViewer && badgePaid) {
+                        // 付费徽标却拿到匿名数据：多半是查错了账号，绝不能再假装 Free
+                        throw new Error(`Account mismatch: ${targetUrl} viewer=null while badge is ${badge}`);
+                    }
                     if (hasNullViewer) {
                         info = {
                             subscriptionTier: 'FREE',
@@ -474,13 +505,29 @@
                         throw new Error('getUsageInfo not present in response');
                     }
                 }
+                if (info) {
+                    S.diag = {
+                        at: new Date().toISOString(),
+                        url: targetUrl,
+                        pagePath: location.pathname,
+                        status: res.status,
+                        htmlLen: html.length,
+                        chunkLen: fullChunk.length,
+                        foundInfo: true,
+                        viewerNull: false,
+                        badge: detectPlanBadge(),
+                        pools: Array.isArray(info.pools) ? info.pools.length : 0,
+                        subscriptionTier: info.subscriptionTier ?? null,
+                    };
+                }
                 S.data = info;
                 S.lastFetchAt = Date.now();
                 S.error = null;
             } catch (err) {
                 if (myGen !== S.fetchGen) return S.data;
                 S.error = err?.name === 'AbortError' ? 'Timeout' : String(err?.message || err);
-                console.warn('[Gemini Usage Tracker] fetchUsage error:', err);
+                S.diag = { ...(S.diag || {}), at: new Date().toISOString(), error: S.error };
+                console.warn('[Gemini Usage Tracker] fetchUsage error:', err, S.diag);
             } finally {
                 clearTimeout(timer);
                 if (myGen === S.fetchGen) S.inflight = null;
@@ -606,7 +653,10 @@
         if (!data) return null;
         const pools = Array.isArray(data.pools) ? data.pools : [];
         const parsedTier = parseTier(data.subscriptionTier);
-        const isFreeAccount = pools.length === 0 && (Boolean(data.isFree) || parsedTier === 'FREE' || planHint === 'FREE');
+        // 侧栏徽标显示付费档时，绝不允许再渲染成 Free —— 那说明取数失败或账号没对齐
+        const planIsPaid = planHint === 'PLUS' || planHint === 'PRO' || planHint === 'ULTRA' || planHint === 'ULTRA_LITE';
+        // 只要拿到了配额池数据，就一定不是免费账号（免费账号的 pools 始终为空）
+        const isFreeAccount = !planIsPaid && pools.length === 0 && (Boolean(data.isFree) || parsedTier === 'FREE' || planHint === 'FREE');
 
         if (isFreeAccount) {
             return {
@@ -657,38 +707,38 @@
         style.textContent = `
 #gut, #gut * { box-sizing: border-box; }
 #gut {
-    --gut-text: var(--gem-sys-color-on-surface, #1f1f1f);
-    --gut-text-2: var(--gem-sys-color-on-surface-variant, #444746);
-    --gut-text-3: var(--gem-sys-color-outline, #747775);
-    --gut-panel-bg: var(--gem-sys-color-surface-container-lowest, #ffffff);
-    --gut-surface: var(--gem-sys-color-surface-container, #f0f4f9);
-    --gut-surface-high: var(--gem-sys-color-surface-container-low, #ffffff);
-    --gut-track: rgba(31, 31, 31, 0.08);
+    --gut-text: var(--gem-sys-color--on-surface, var(--gem-sys-color-on-surface, #1f1f1f));
+    --gut-text-2: var(--gem-sys-color--on-surface-variant, var(--gem-sys-color-on-surface-variant, #444746));
+    --gut-text-3: var(--gem-sys-color--outline, var(--gem-sys-color-outline, #747775));
+    --gut-panel-bg: var(--gem-sys-color--surface-container-lowest, var(--gem-sys-color-surface-container-lowest, #ffffff));
+    --gut-surface: var(--gem-sys-color--surface-container, var(--gem-sys-color-surface-container, #f0f4f9));
+    --gut-surface-high: var(--gem-sys-color--surface-container-low, var(--gem-sys-color-surface-container-low, #f8fafd));
+    --gut-track: rgba(31, 31, 31, 0.085);
     --gut-state: rgba(31, 31, 31, 0.055);
     --gut-state-press: rgba(31, 31, 31, 0.105);
     --gut-border: rgba(15, 23, 42, 0.09);
     --gut-card-border: rgba(15, 23, 42, 0.065);
     --gut-card-border-hover: rgba(15, 23, 42, 0.12);
     --gut-shadow: 0 12px 34px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
-    --gut-primary: var(--gem-sys-color-primary, #0b57d0);
+    --gut-primary: var(--gem-sys-color--primary, var(--gem-sys-color-primary, #0b57d0));
     --gut-primary-end: #4285f4;
-    --gut-primary-bg: var(--gem-sys-color-primary-container, #d3e3fd);
-    --gut-primary-on-bg: var(--gem-sys-color-on-primary-container, #041e49);
+    --gut-primary-bg: var(--gem-sys-color--primary-container, var(--gem-sys-color-primary-container, #d3e3fd));
+    --gut-primary-on-bg: var(--gem-sys-color--on-primary-container, var(--gem-sys-color-on-primary-container, #0842a0));
     --gut-ok-dot: #188038;
     --gut-warn: #e37400;   --gut-warn-end: #f9ab00;   --gut-warn-t: #b06000;   --gut-warn-bg: rgba(249, 171, 0, 0.14);
     --gut-danger: #d93025; --gut-danger-end: #ea4335; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
 
     --gut-card: #f6f8fc;
-    --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, #f9fbfe);
+    --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, var(--gut-surface-high));
 
     width: 100%;
     max-width: var(--gut-w, ${CFG.maxWidth}px);
     margin: 2px auto 4px;
-    padding: 0 12px;
+    padding: 0;
     position: relative;
     z-index: 50;
     text-align: left;
-    font-family: 'Google Sans Text', 'Google Sans', 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+    font-family: 'Google Sans Flex', 'Google Sans Text', 'Google Sans', 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
     font-variant-numeric: tabular-nums;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
@@ -709,12 +759,13 @@
     z-index: 1000 !important;
 }
 #gut[data-theme="dark"] {
-    --gut-text: var(--gem-sys-color-on-surface, #e3e3e3);
-    --gut-text-2: var(--gem-sys-color-on-surface-variant, #c4c7c5);
-    --gut-text-3: var(--gem-sys-color-outline, #8e918f);
-    --gut-panel-bg: #242629;
-    --gut-surface: var(--gem-sys-color-surface-container, #1e1f20);
-    --gut-surface-high: var(--gem-sys-color-surface-container-high, #282a2c);
+    --gut-text: var(--gem-sys-color--on-surface, var(--gem-sys-color-on-surface, #e3e3e3));
+    --gut-text-2: var(--gem-sys-color--on-surface-variant, var(--gem-sys-color-on-surface-variant, #c4c7c5));
+    --gut-text-3: var(--gem-sys-color--outline, var(--gem-sys-color-outline, #8e918f));
+    --gut-surface: var(--gem-sys-color--surface-container, var(--gem-sys-color-surface-container, #1e1f20));
+    --gut-surface-high: var(--gem-sys-color--surface-container-high, var(--gem-sys-color-surface-container-high, #282a2c));
+    --gut-panel-bg: #232528;
+    --gut-panel-bg: color-mix(in srgb, var(--gut-surface) 45%, var(--gut-surface-high));
     --gut-track: rgba(255, 255, 255, 0.10);
     --gut-state: rgba(255, 255, 255, 0.065);
     --gut-state-press: rgba(255, 255, 255, 0.12);
@@ -722,15 +773,15 @@
     --gut-card-border: rgba(255, 255, 255, 0.07);
     --gut-card-border-hover: rgba(255, 255, 255, 0.13);
     --gut-shadow: 0 16px 42px rgba(0, 0, 0, 0.60), 0 4px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --gut-primary: var(--gem-sys-color-primary, #8ab4f8);
-    --gut-primary-end: #a8c7fa;
-    --gut-primary-bg: var(--gem-sys-color-primary-container, #0842a0);
-    --gut-primary-on-bg: var(--gem-sys-color-on-primary-container, #d3e3fd);
+    --gut-primary: var(--gem-sys-color--primary, var(--gem-sys-color-primary, #a8c7fa));
+    --gut-primary-end: #8ab4f8;
+    --gut-primary-bg: var(--gem-sys-color--primary-container, var(--gem-sys-color-primary-container, #1f3760));
+    --gut-primary-on-bg: var(--gem-sys-color--on-primary-container, var(--gem-sys-color-on-primary-container, #d3e3fd));
     --gut-ok-dot: #81c995;
     --gut-warn: #fbbc04;   --gut-warn-end: #fde293;   --gut-warn-t: #fdd663;   --gut-warn-bg: rgba(253, 214, 99, 0.14);
     --gut-danger: #ea4335; --gut-danger-end: #f6aea9; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
     --gut-card: #2b2d31;
-    --gut-card: color-mix(in srgb, var(--gut-primary) 5%, #2b2d31);
+    --gut-card: color-mix(in srgb, var(--gut-primary) 5%, var(--gut-surface-high));
 }
 
 #gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
@@ -756,8 +807,8 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 7px 14px 8px;
-    margin: 0 -12px;
+    padding: 7px 17px 8px;
+    margin: 0;
     border-radius: 14px;
     cursor: pointer;
     user-select: none;
@@ -773,7 +824,7 @@
 #gut .gut-bar {
     order: 2;
     height: 4px;
-    margin: 0 1px;
+    margin: 0;
     border-radius: 999px;
     background: rgba(31, 31, 31, 0.085);
     overflow: hidden;
@@ -986,16 +1037,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px; height: 34px;
+    width: 32px; height: 32px;
     border-radius: 10px;
     background: rgba(66, 133, 244, 0.08);
     background: linear-gradient(135deg, rgba(66, 133, 244, 0.10), rgba(155, 114, 203, 0.10));
-    border: 1px solid rgba(66, 133, 244, 0.14);
     flex-shrink: 0;
 }
 #gut[data-theme="dark"] .gut-head-icon {
-    background: linear-gradient(135deg, rgba(138, 180, 248, 0.12), rgba(155, 114, 203, 0.14));
-    border-color: rgba(255, 255, 255, 0.09);
+    background: linear-gradient(135deg, rgba(168, 199, 250, 0.12), rgba(155, 114, 203, 0.14));
 }
 #gut .gut-gemini-logo { width: 20px; height: 20px; display: block; object-fit: contain; }
 #gut .gut-sparkle-fallback { color: var(--gut-primary); }
@@ -1300,7 +1349,8 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding-top: 10px;
+    margin-top: -2px;
+    padding-top: 11px;
     border-top: 1px solid var(--gut-card-border);
     font-size: 12px;
     line-height: 16px;
@@ -1370,9 +1420,15 @@
     #gut .gut-rows { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
-    #gut .gut-sub, #gut .gut-sub-dot, #gut .gut-account, #gut .gut-last-reply { display: none !important; }
-    #gut .gut-meta-right { max-width: 52%; }
+    #gut .gut-strip { padding: 7px 15px 8px; }
     #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 18px; }
+}
+@media (max-width: 460px) {
+    #gut .gut-sub, #gut .gut-sub-dot { display: none !important; }
+    #gut .gut-meta-right { max-width: 52%; }
+}
+@media (max-width: 360px) {
+    #gut .gut-account, #gut .gut-last-reply { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
     #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
@@ -1486,7 +1542,7 @@
             logoFallback.removeAttribute('hidden');
         }, { once: true });
 
-        u.panel = h('div', { id: 'gut-panel', class: 'gut-panel', role: 'dialog', 'aria-hidden': 'true', 'aria-label': t('panelTitle') },
+        u.panel = h('div', { id: 'gut-panel', class: 'gut-panel', role: 'dialog', 'aria-hidden': 'true', inert: true, 'aria-label': t('panelTitle') },
             h('div', { class: 'gut-head' },
                 h('div', { class: 'gut-head-left' },
                     h('span', { class: 'gut-head-icon' }, logoImg, logoFallback),
@@ -1589,13 +1645,15 @@
         S.ui.root.classList.add('is-open');
         S.ui.strip.setAttribute('aria-expanded', 'true');
         S.ui.panel.setAttribute('aria-hidden', 'false');
+        S.ui.panel.inert = false;
         detectCurrentModel(true);
         const freshUser = getCurrentUser();
-        if (!S.user || (freshUser.usagePath === S.user.usagePath && freshUser.email && !S.user.email)) {
+        const switched = S.user && freshUser.usagePath !== S.user.usagePath;
+        if (!S.user || switched || (freshUser.email && !S.user.email)) {
             S.user = freshUser;
         }
         render(true);
-        if (S.error || Date.now() - S.lastFetchAt > CFG.hoverRefreshGap) refresh(true);
+        if (switched || S.error || Date.now() - S.lastFetchAt > CFG.hoverRefreshGap) refresh(true);
     }
 
     function closePanel(restoreFocus = false) {
@@ -1608,6 +1666,7 @@
         S.ui.root.classList.remove('is-open');
         S.ui.strip.setAttribute('aria-expanded', 'false');
         S.ui.panel.setAttribute('aria-hidden', 'true');
+        S.ui.panel.inert = true;
         if (restoreFocus) S.ui.strip.focus({ preventScroll: true });
     }
 
@@ -1635,9 +1694,9 @@
         const now = Date.now();
         if (!force && now - S.modelCheckAt < 2000) return;
         S.modelCheckAt = now;
-        const btn = $('button.input-area-switch, [data-test-id="bard-mode-menu-button"], bard-mode-switcher button');
+        const btn = $('button.input-area-switch, [data-test-id="bard-mode-menu-button"], bard-mode-switcher button, [data-test-id="model-selector"]');
         const txt = extractCleanText(btn) || (btn?.innerText ?? btn?.textContent)?.replace(/\s+/g, ' ').trim();
-        if (txt && txt !== S.currentModel) S.currentModel = txt;
+        if (txt && txt.length <= 32 && txt !== S.currentModel) S.currentModel = txt;
     }
 
     function renderRow(row, p, kind, view) {
@@ -1771,6 +1830,8 @@
 
         u.strip.setAttribute('aria-label',
             `${t('tip')}: ${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%, ${t('week')} ${wk ? fmtPct(wk.pct) : '--'}%`);
+
+        if (u.link && S.user?.usagePath) u.link.href = S.user.usagePath;
 
         paintMeta();
 
@@ -1924,7 +1985,12 @@
         'button.stop',
         'button[aria-label*="停止"]',
         'button[aria-label*="Stop" i]',
+        '[data-test-id="stop-button"]',
     ].join(',');
+
+    function isVisibleBtn(b) {
+        return Boolean(b && !b.disabled && (b.offsetParent !== null || b.getClientRects().length > 0));
+    }
 
     function findStopBtn() {
         const now = Date.now();
@@ -1932,10 +1998,12 @@
         let found = null;
         const scope = S.areaContainer?.isConnected ? S.areaContainer : S.anchor?.isConnected ? S.anchor : null;
         if (scope) {
-            found = scope.querySelector(STOP_SEL);
+            for (const b of scope.querySelectorAll(STOP_SEL)) {
+                if (isVisibleBtn(b)) { found = b; break; }
+            }
         } else {
             for (const b of document.querySelectorAll(STOP_SEL)) {
-                if (!b.closest('model-response, response-container, message-content')) {
+                if (!b.closest('model-response, response-container, message-content') && isVisibleBtn(b)) {
                     found = b;
                     break;
                 }
@@ -1998,6 +2066,7 @@
     function startLive() {
         if (!S.ui) return;
         clearTimeout(S.doneTimer);
+        clearTimeout(S.doneClassTimer);
         clearInterval(S.liveTimer);
         detectCurrentModel(true);
 
@@ -2029,7 +2098,7 @@
 
         if (findStopBtn()) {
             g.idleSince = 0;
-            g.chars = countLastResponse(g, false);
+            g.chars = countLastResponse(g, true);
             paintMeta();
         } else if (!g.idleSince) {
             g.idleSince = Date.now();
@@ -2053,7 +2122,8 @@
         S.mode = 'done';
         S.ui.root.classList.remove('is-generating');
         S.ui.root.classList.add('is-done');
-        setTimeout(() => S.ui?.root.classList.remove('is-done'), 800);
+        clearTimeout(S.doneClassTimer);
+        S.doneClassTimer = setTimeout(() => S.ui?.root.classList.remove('is-done'), 800);
         paintMeta();
         syncAfterReply(g);
     }
@@ -2270,12 +2340,12 @@
     }
 
     function slowTick() {
-        if (document.hidden || !S.ui) return;
+        if (document.hidden || !S.ui || S.mode === 'live') return;
         render();
         const now = Date.now();
         const stale = [S.view?.session, S.view?.weekly].some(
             (p) => p?.resetAt && now > p.resetAt + 2000 && S.lastFetchAt < p.resetAt);
-        if (stale && S.mode !== 'live') refresh(true);
+        if (stale) refresh(true);
     }
 
     function onRouteChange() {
@@ -2286,13 +2356,16 @@
     }
 
     function setupHooks() {
-        for (const method of ['pushState', 'replaceState']) {
-            const original = history[method];
-            history[method] = function (...args) {
-                const res = original.apply(this, args);
-                onRouteChange();
-                return res;
-            };
+        if (!history.__gutPatched) {
+            history.__gutPatched = true;
+            for (const method of ['pushState', 'replaceState']) {
+                const original = history[method];
+                history[method] = function (...args) {
+                    const res = original.apply(this, args);
+                    onRouteChange();
+                    return res;
+                };
+            }
         }
         window.addEventListener('popstate', onRouteChange, { passive: true });
         window.addEventListener('hashchange', scheduleAttach, { passive: true });
@@ -2308,11 +2381,13 @@
             if (S.open && !S.pinned && !S.sticky) closePanel();
         }, { passive: true });
 
-        document.addEventListener('pointerdown', (e) => {
+        const closeIfOutside = (e) => {
             if (!S.open || !S.ui || S.pinned) return;
             const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
             if (!path.includes(S.ui.root) && !S.ui.root.contains(e.target)) closePanel();
-        }, true);
+        };
+        document.addEventListener('pointerdown', closeIfOutside, true);
+        document.addEventListener('focusin', closeIfOutside, true);
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && S.open) {
                 const focusInside = S.ui?.root.contains(document.activeElement);
@@ -2341,6 +2416,17 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
         else start();
     }
+
+    /* 诊断入口：在 gemini.google.com 的控制台执行 __gutDebug() 可导出当前抓取状态 */
+    window.__gutDebug = () => ({
+        version: VERSION,
+        page: location.pathname + location.search,
+        user: S.user,
+        error: S.error,
+        diag: S.diag,
+        view: S.view,
+        data: S.data,
+    });
 
     init();
 })();
