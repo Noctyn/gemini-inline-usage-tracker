@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.8.0
+// @version      2.8.1
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -29,7 +29,7 @@
     const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
     const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
-    const VERSION = '2.8.0';
+    const VERSION = '2.8.1';
     const ID = 'gut';
     const SID = 'gut-style';
     const CFG = {
@@ -730,10 +730,12 @@
 
     --gut-card: #f6f8fc;
     --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, var(--gut-surface-high));
+    --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #faf9f9));
+    --gut-strip-sub: #5f6368;
 
     width: 100%;
     max-width: var(--gut-w, ${CFG.maxWidth}px);
-    margin: 2px auto 4px;
+    margin: 6px auto 2px;
     padding: 0;
     position: relative;
     z-index: 50;
@@ -782,6 +784,8 @@
     --gut-danger: #ea4335; --gut-danger-end: #f6aea9; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
     --gut-card: #2b2d31;
     --gut-card: color-mix(in srgb, var(--gut-primary) 5%, var(--gut-surface-high));
+    --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #131314));
+    --gut-strip-sub: #a8acab;
 }
 
 #gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
@@ -804,21 +808,45 @@
 
 /* ── 常驻条 ── */
 #gut .gut-strip {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding: 7px 17px 8px;
     margin: 0;
     border-radius: 14px;
+    background-color: transparent;
     cursor: pointer;
     user-select: none;
     outline: none;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
-#gut:not(.is-open) .gut-strip:hover { background: var(--gut-state); }
-#gut:not(.is-open) .gut-strip:active { background: var(--gut-state-press); }
-#gut.is-open .gut-strip { background: transparent; }
+/* 无边界柔雾托底：保留原生渐隐与输入框阴影，仅在文字与进度条区域羽化柔化底层正文 */
+#gut .gut-strip::before {
+    content: '';
+    position: absolute;
+    inset: -2px -14px -6px;
+    z-index: -1;
+    pointer-events: none;
+    background-color: color-mix(in srgb, var(--gut-strip-bg) 76%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 76%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 76%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    mask-composite: intersect;
+}
+#gut:not(.is-open) .gut-strip:hover { background-color: var(--gut-state); }
+#gut:not(.is-open) .gut-strip:active { background-color: var(--gut-state-press); }
+#gut.is-open .gut-strip { background-color: transparent; }
+
+.input-area-container.is-zero-state #gut .gut-strip::before { display: none; }
 
 /* 整数像素 scaleY(0.75 -> 1) 避免 3px/4px 切换导致的布局抖动与亚像素模糊 */
 #gut .gut-bar {
@@ -826,14 +854,16 @@
     height: 4px;
     margin: 0;
     border-radius: 999px;
-    background: rgba(31, 31, 31, 0.085);
+    background: rgba(31, 31, 31, 0.12);
+    box-shadow: 0 0 8px 2px color-mix(in srgb, var(--gut-strip-bg) 70%, transparent);
     overflow: hidden;
     position: relative;
     transform: scaleY(0.75);
     transform-origin: center;
     transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, box-shadow 0.3s ease;
 }
-#gut[data-theme="dark"] .gut-bar { background: rgba(255, 255, 255, 0.11); }
+#gut[data-theme="dark"] .gut-bar { background: rgba(255, 255, 255, 0.15); }
+.input-area-container.is-zero-state #gut:not(.is-generating) .gut-bar { box-shadow: none; }
 #gut .gut-strip:hover .gut-bar,
 #gut.is-open .gut-bar,
 #gut.is-generating .gut-bar {
@@ -917,15 +947,17 @@
     font-size: 12px;
     line-height: 16px;
     letter-spacing: 0.1px;
-    color: var(--gut-text-3);
+    color: var(--gut-strip-sub);
+    text-shadow: 0 0 6px var(--gut-strip-bg), 0 0 12px var(--gut-strip-bg);
     white-space: nowrap;
 }
+.input-area-container.is-zero-state #gut .gut-meta { text-shadow: none; }
 #gut .gut-meta-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 #gut .gut-meta-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 45%; }
 
 #gut .gut-dot {
     width: 3px; height: 3px; border-radius: 50%;
-    background: currentColor; opacity: 0.45; flex-shrink: 0;
+    background: currentColor; opacity: 0.6; flex-shrink: 0;
 }
 
 #gut .gut-live-dot {
@@ -972,8 +1004,8 @@
 #gut .gut-plan[data-level="danger"] { color: var(--gut-danger-t); font-weight: 600; }
 
 #gut .gut-chevron {
-    color: var(--gut-text-3);
-    opacity: 0.72;
+    color: var(--gut-strip-sub);
+    opacity: 0.85;
     transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s ease, color 0.15s ease;
 }
 #gut .gut-strip:hover .gut-chevron { opacity: 1; color: var(--gut-text-2); }
