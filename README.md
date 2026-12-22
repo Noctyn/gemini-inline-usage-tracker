@@ -4,7 +4,7 @@
 
 **Shows your Gemini usage limits and reset countdown right below the chat input.**
 
-[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.8.1-red?logo=greasyfork)](https://greasyfork.org/scripts/603683-gemini-inline-usage-tracker)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.0-red?logo=greasyfork)](https://greasyfork.org/scripts/603683-gemini-inline-usage-tracker)
 [![Direct Install](https://img.shields.io/badge/Direct%20Install-1--Click%20Install-37a77c?logo=tampermonkey&logoColor=white)](https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Gemini%20Web-4285F4?logo=google&logoColor=white)](https://gemini.google.com)
@@ -50,6 +50,7 @@ Hover to preview, click the bar to keep it open, or click the pin icon to leave 
 - **Native look and theme sync**
   - Pulls colors and radii from Gemini's Material Design 3 theme tokens, so light/dark switches and input width changes stay in sync.
   - Switches between English and Simplified Chinese based on the page or browser locale.
+  - Numbers count up when they change, panel cards slide in one after another as bars grow from zero, and state changes and successful refreshes get small transitions. All of it respects your system's reduced-motion setting.
 
 - **Expandable details panel**
   - Places 5-hour session and 7-day weekly cards side by side (stacks into one column on narrow screens) over a solid background so text behind it does not bleed through.

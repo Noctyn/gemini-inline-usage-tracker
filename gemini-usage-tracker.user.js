@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.8.1
+// @version      2.9.0
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -29,7 +29,7 @@
     const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
     const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
-    const VERSION = '2.8.1';
+    const VERSION = '2.9.0';
     const ID = 'gut';
     const SID = 'gut-style';
     const CFG = {
@@ -44,6 +44,8 @@
         danger: 80,
         hoverOpenDelay: 260,
         hoverCloseDelay: 240,
+        // 面板关闭超过该时长后再打开，播放完整入场（进度条从 0 生长 + 数字计数）；频繁悬停只做轻量淡入
+        introGap: 20_000,
         doneHold: 5_500,
         lastReplyTtl: 15 * 60_000,
         tickDelay: 150,
@@ -188,6 +190,74 @@
         if (el.textContent !== v) el.textContent = v;
     };
 
+    /* ───────────────────────── 动效工具 ───────────────────────── */
+
+    const REDUCED_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
+    const motionOK = () => !REDUCED_MOTION?.matches && !document.hidden;
+    const easeOutQuart = (x) => 1 - (1 - x) ** 4;
+    const noop = () => {};
+
+    /* 数值缓动：state = { v, to, raf }。起点为 null 时从 0 起跳；目标为 null 时立即清空 */
+    function tweenValue(state, to, onFrame, { dur = 580, delay = 0 } = {}) {
+        if (to != null && state.raf && state.to === to) return;
+        cancelAnimationFrame(state.raf);
+        state.raf = 0;
+        state.to = to;
+        const from = state.v ?? 0;
+        if (to == null || !motionOK() || Math.abs(to - from) < 0.05) {
+            state.v = to;
+            onFrame(to);
+            return;
+        }
+        state.v = from;
+        const t0 = performance.now() + delay;
+        const step = (now) => {
+            const k = Math.min(1, Math.max(0, (now - t0) / dur));
+            state.v = k >= 1 ? to : from + (to - from) * easeOutQuart(k);
+            onFrame(state.v);
+            state.raf = k < 1 ? requestAnimationFrame(step) : 0;
+        };
+        state.raf = requestAnimationFrame(step);
+    }
+
+    /* WAAPI 一次性动画：只动 transform / opacity / filter，减弱动效或标签页隐藏时跳过 */
+    function play(el, keyframes, opts = {}) {
+        if (!el || !motionOK() || typeof el.animate !== 'function') return null;
+        try {
+            return el.animate(keyframes, { duration: 240, easing: EASE_OUT, ...opts });
+        } catch {
+            return null;
+        }
+    }
+
+    const KF_POP_IN = [
+        { opacity: 0, transform: 'scale(0.92)' },
+        { opacity: 1, transform: 'none' },
+    ];
+    const KF_SWAP_IN = [
+        { opacity: 0, transform: 'translateY(4px)', filter: 'blur(3px)' },
+        { opacity: 1, transform: 'none', filter: 'blur(0)' },
+    ];
+
+    /* 显隐切换：面板展开时由隐藏变为显示会轻微弹出 */
+    function setShown(el, show, kf = KF_POP_IN) {
+        if (!el) return;
+        const wasHidden = el.hidden;
+        el.hidden = !show;
+        if (show && wasHidden && S.open) play(el, kf, { duration: 220 });
+    }
+
+    /* 进度条无过渡归零，下一次设置宽度时从 0 生长 */
+    function resetFill(el) {
+        if (!el) return;
+        el.style.transition = 'none';
+        el.style.width = '0%';
+        el.style.minWidth = '0';
+        void el.offsetWidth;
+        el.style.transition = '';
+    }
+
     function fmtDuration(ms) {
         const m = Math.round(ms / 60_000);
         if (!Number.isFinite(m) || m < 1) return '';
@@ -331,6 +401,13 @@
         hovered: false,
         openTimer: 0,
         closeTimer: 0,
+        closedAt: 0,
+        syncedTimer: 0,
+
+        num: {
+            ses: { v: null, to: null, raf: 0 },
+            wk: { v: null, to: null, raf: 0 },
+        },
 
         themeObserver: null,
         bootObserver: null,
@@ -904,7 +981,10 @@
     width: 200%;
     background: linear-gradient(90deg, #4285f4 0%, #9b72cb 17.5%, #d96570 34%, #4285f4 50%, #9b72cb 67.5%, #d96570 84%, #4285f4 100%);
     will-change: transform;
-    animation: gut-flow 1.6s linear infinite;
+    animation: gut-flow 1.6s linear infinite, gut-fade-in 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes gut-fade-in {
+    from { opacity: 0; }
 }
 @keyframes gut-flow {
     from { transform: translateX(0); }
@@ -1152,7 +1232,7 @@
 #gut .gut-icon-btn:hover { background: var(--gut-state); color: var(--gut-text); }
 #gut .gut-icon-btn:active { background: var(--gut-state-press); transform: scale(0.93); }
 
-#gut .gut-pin svg { transform: rotate(35deg); transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1); }
+#gut .gut-pin svg { transform: rotate(35deg); transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1); }
 #gut .gut-pin[aria-pressed="true"] {
     background: var(--gut-primary-bg);
     color: var(--gut-primary-on-bg);
@@ -1421,6 +1501,11 @@
 }
 #gut .gut-status[data-error="1"] { color: var(--gut-danger-t); }
 #gut .gut-status[data-error="1"] .gut-status-dot { background: var(--gut-danger); animation: none; }
+#gut .gut-status[data-synced="1"] .gut-status-dot { animation: gut-synced 0.7s cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes gut-synced {
+    0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gut-ok-dot) 55%, transparent); transform: scale(1.35); }
+    100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--gut-ok-dot) 0%, transparent); transform: scale(1); }
+}
 
 #gut .gut-last-reply {
     display: inline-flex;
@@ -1443,9 +1528,15 @@
     font-weight: 500;
     flex-shrink: 0;
 }
+#gut .gut-link svg {
+    transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
 #gut .gut-link:hover {
     background: var(--gut-primary-bg);
     color: var(--gut-primary-on-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+    #gut .gut-link:hover svg { transform: translate(1.5px, -1.5px); }
 }
 
 @media (max-width: 580px) {
@@ -1470,6 +1561,7 @@
     #gut.is-loading .gut-row-fill::after,
     #gut.is-loading .gut-status-dot,
     #gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"],
+    #gut .gut-status[data-synced="1"] .gut-status-dot,
     #gut.is-done .gut-fill { animation: none !important; }
 }
         `;
@@ -1506,6 +1598,7 @@
                     (r.hintText = h('span'))))));
         r.track = r.root.querySelector('.gut-row-track');
         r.tick.style.display = 'none';
+        r.num = { v: null, to: null, raf: 0 };
         return r;
     }
 
@@ -1532,14 +1625,14 @@
         },
             u.bar,
             h('div', { class: 'gut-meta' },
-                h('div', { class: 'gut-meta-left' },
+                (u.metaLeft = h('div', { class: 'gut-meta-left' },
                     h('span', { class: 'gut-live-dot' }),
                     (u.main = h('span', { class: 'gut-main' })),
                     (u.subDot = h('span', { class: 'gut-dot gut-sub-dot' })),
-                    (u.sub = h('span', { class: 'gut-sub' }))),
-                h('div', { class: 'gut-meta-right' },
+                    (u.sub = h('span', { class: 'gut-sub' })))),
+                (u.metaRight = h('div', { class: 'gut-meta-right' },
                     (u.plan = h('span', { class: 'gut-plan', 'data-level': 'ok' })),
-                    icon(ICON.chevron, 14, 'gut-chevron'))));
+                    icon(ICON.chevron, 14, 'gut-chevron')))));
 
         u.rows = {
             session: buildRow('sessionTitle', 'sessionWin'),
@@ -1575,7 +1668,7 @@
         }, { once: true });
 
         u.panel = h('div', { id: 'gut-panel', class: 'gut-panel', role: 'dialog', 'aria-hidden': 'true', inert: true, 'aria-label': t('panelTitle') },
-            h('div', { class: 'gut-head' },
+            (u.head = h('div', { class: 'gut-head' },
                 h('div', { class: 'gut-head-left' },
                     h('span', { class: 'gut-head-icon' }, logoImg, logoFallback),
                     h('div', { class: 'gut-head-text' },
@@ -1583,16 +1676,16 @@
                             h('span', { class: 'gut-title', text: t('panelTitle') }),
                             (u.tierBadge = h('span', { class: 'gut-tier', hidden: true }))),
                         (u.account = h('span', { class: 'gut-account', hidden: true })))),
-                h('div', { class: 'gut-head-actions' }, u.pinBtn, u.refreshBtn)),
+                h('div', { class: 'gut-head-actions' }, u.pinBtn, u.refreshBtn))),
             h('div', { class: 'gut-rows' }, u.rows.session.root, u.rows.weekly.root),
-            h('div', { class: 'gut-foot' },
+            (u.foot = h('div', { class: 'gut-foot' },
                 h('div', { class: 'gut-foot-left' },
                     (u.status = h('button', { class: 'gut-status', type: 'button', title: t('refresh') },
-                        h('span', { class: 'gut-status-dot' }),
+                        (u.statusDot = h('span', { class: 'gut-status-dot' })),
                         (u.statusText = h('span')))),
                     (u.lastReplyEl = h('span', { class: 'gut-last-reply', hidden: true }))),
                 (u.link = h('a', { class: 'gut-link', href: '/usage', target: '_blank', rel: 'noopener' },
-                    h('span', { text: t('details') }), icon(ICON.open, 12)))));
+                    h('span', { text: t('details') }), icon(ICON.open, 12))))));
 
         u.live = h('div', { class: 'gut-sr-only', 'aria-live': 'polite', 'aria-atomic': 'true' });
 
@@ -1654,9 +1747,42 @@
             setTimeout(() => {
                 if (myGen !== S.manualGen) return;
                 S.manualBusy = false;
-                S.ui?.refreshBtn.setAttribute('aria-busy', 'false');
+                stopRefreshSpin();
+                if (!S.error) flashSynced();
             }, left);
         }
+    }
+
+    /* 刷新图标从当前角度顺势转完一圈再停，而不是瞬间弹回 0° */
+    function stopRefreshSpin() {
+        const btn = S.ui?.refreshBtn;
+        if (!btn) return;
+        const svg = btn.querySelector('svg');
+        let angle = 0;
+        try {
+            const m = svg && getComputedStyle(svg).transform;
+            if (m && m !== 'none') {
+                const mx = new DOMMatrixReadOnly(m);
+                angle = (Math.atan2(mx.b, mx.a) * 180 / Math.PI + 360) % 360;
+            }
+        } catch { /* 读不到角度就直接停 */ }
+        btn.setAttribute('aria-busy', 'false');
+        if (angle > 1) {
+            play(svg, [{ transform: `rotate(${angle}deg)` }, { transform: 'rotate(360deg)' }],
+                { duration: Math.round(180 + (360 - angle) / 360 * 360) });
+        }
+    }
+
+    /* 刷新成功：状态点泛起一圈波纹，状态文字轻切换 */
+    function flashSynced() {
+        const u = S.ui;
+        if (!u) return;
+        clearTimeout(S.syncedTimer);
+        delete u.status.dataset.synced;
+        void u.status.offsetWidth;
+        u.status.dataset.synced = '1';
+        S.syncedTimer = setTimeout(() => { if (S.ui) delete S.ui.status.dataset.synced; }, 800);
+        if (S.open) play(u.statusText, KF_SWAP_IN, { duration: 260 });
     }
 
     function setPinned(val) {
@@ -1684,13 +1810,42 @@
         if (!S.user || switched || (freshUser.email && !S.user.email)) {
             S.user = freshUser;
         }
+        /* 隔一段时间再打开才播完整入场（进度条从 0 生长 + 数字计数），频繁悬停只保留轻量错落淡入 */
+        const full = motionOK() && S.data && Date.now() - S.closedAt > CFG.introGap;
+        if (full) {
+            for (const row of Object.values(S.ui.rows)) {
+                resetFill(row.fill);
+                cancelAnimationFrame(row.num.raf);
+                row.num.raf = 0;
+                if (row.num.v != null) row.num.v = 0;
+            }
+        }
         render(true);
+        playPanelIntro(full);
         if (switched || S.error || Date.now() - S.lastFetchAt > CFG.hoverRefreshGap) refresh(true);
+    }
+
+    function playPanelIntro(full) {
+        const u = S.ui;
+        if (!u || !motionOK()) return;
+        const parts = [u.head, ...Object.values(u.rows).filter((r) => !r.root.hidden).map((r) => r.root), u.foot];
+        const delays = [0, 35, 70, 100];
+        parts.forEach((el, i) => {
+            play(el, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+                { duration: 240, delay: delays[Math.min(i, delays.length - 1)], fill: 'backwards' });
+        });
+        if (!full) return;
+        for (const row of Object.values(u.rows)) {
+            if (row.root.hidden || row.tick.style.display === 'none') continue;
+            play(row.tick, [{ opacity: 0, transform: 'translateX(-1.25px) scaleY(0.2)', offset: 0 }],
+                { duration: 280, delay: 260, fill: 'backwards' });
+        }
     }
 
     function closePanel(restoreFocus = false) {
         clearTimeout(S.openTimer);
         clearTimeout(S.closeTimer);
+        if (S.open) S.closedAt = Date.now();
         S.open = false;
         S.sticky = false;
         setPinned(false);
@@ -1742,6 +1897,7 @@
             row.root.dataset.level = 'ok';
             row.root.dataset.pace = '';
             row.root.dataset.free = '1';
+            tweenValue(row.num, null, noop);
             setText(row.pctNum, 'Free');
             row.pctUnit.hidden = true;
             row.fill.style.width = '0%';
@@ -1761,11 +1917,20 @@
         row.root.dataset.free = '';
         row.track.hidden = false;
         const pctVal = p ? p.pct : 0;
+        const prevLevel = row.root.dataset.level;
         row.root.dataset.level = p ? p.level : 'ok';
         if (p) {
-            setText(row.pctNum, fmtPct(pctVal));
+            tweenValue(row.num, pctVal, (v) => setText(row.pctNum, fmtPct(v)));
+            setText(row.pctNum, fmtPct(row.num.v ?? pctVal));
             row.pctUnit.hidden = false;
+            /* 等级升高（ok→warn→danger）时百分比胶囊轻弹一下，提示状态变化 */
+            const rank = { ok: 0, warn: 1, danger: 2 };
+            if (S.open && (rank[p.level] ?? 0) > (rank[prevLevel] ?? 0)) {
+                play(row.pct, [{ transform: 'none' }, { transform: 'scale(1.12)', offset: 0.35 }, { transform: 'none' }],
+                    { duration: 420, delay: 250 });
+            }
         } else {
+            tweenValue(row.num, null, noop);
             setText(row.pctNum, '--');
             row.pctUnit.hidden = true;
         }
@@ -1817,7 +1982,7 @@
             }
         }
         if (hint) {
-            row.hint.hidden = false;
+            setShown(row.hint, true);
             row.hint.dataset.tone = urgent ? 'danger' : 'warn';
             setText(row.hintText, hint);
         } else {
@@ -1851,7 +2016,13 @@
         const wk = v?.weekly;
 
         const isLoading = !S.data && !S.error;
+        const wasLoading = u.root.classList.contains('is-loading');
         u.root.classList.toggle('is-loading', isLoading);
+        /* 加载态的流光条强制 100% 宽，结束后先归零再生长，而不是从满格缩回去 */
+        if (wasLoading && !isLoading) {
+            resetFill(u.fill);
+            for (const row of Object.values(u.rows)) resetFill(row.fill);
+        }
 
         const sesPct = ses ? ses.pct : 0;
         u.fill.style.width = `${sesPct}%`;
@@ -1865,6 +2036,8 @@
 
         if (u.link && S.user?.usagePath) u.link.href = S.user.usagePath;
 
+        tweenValue(S.num.ses, ses && !v.isFree ? ses.pct : null, paintMeta);
+        tweenValue(S.num.wk, wk && !v.isFree ? wk.pct : null, paintMeta);
         paintMeta();
 
         if (S.error) announceLevel('error', 0);
@@ -1880,9 +2053,11 @@
         const wk = v?.weekly;
 
         if (v?.tier && TIER_LABEL[v.tier]) {
-            u.tierBadge.hidden = false;
+            const changed = !u.tierBadge.hidden && u.tierBadge.dataset.tier !== v.tier;
+            setShown(u.tierBadge, true);
             u.tierBadge.dataset.tier = v.tier;
             setText(u.tierBadge, TIER_LABEL[v.tier]);
+            if (changed && S.open) play(u.tierBadge, KF_POP_IN, { duration: 220 });
         } else {
             u.tierBadge.hidden = true;
         }
@@ -1913,7 +2088,7 @@
 
         const showLastReply = S.lastReply && S.lastReply.delta > 0.04 && (Date.now() - S.lastReply.at < CFG.lastReplyTtl);
         if (showLastReply) {
-            u.lastReplyEl.hidden = false;
+            setShown(u.lastReplyEl, true);
             setText(u.lastReplyEl, t('lastReply', fmtPct(S.lastReply.delta)));
         } else {
             u.lastReplyEl.hidden = true;
@@ -1932,6 +2107,9 @@
         const ses = v?.session;
         const wk = v?.weekly;
         const g = S.gen;
+        /* 文字里的百分比跟随计数动画（未在动画中时就是真实值） */
+        const sesPctTxt = ses ? fmtPct(S.num.ses.v ?? ses.pct) : '--';
+        const wkPctTxt = wk ? fmtPct(S.num.wk.v ?? wk.pct) : '--';
 
         let main, sub = '', plan = '', tone = '', mainLevel = '', planLevel = 'ok';
 
@@ -1955,10 +2133,10 @@
             if (v?.isFree) {
                 plan = t('freeCap');
             } else if (ses) {
-                plan = `${t('s5h')} ${fmtPct(ses.pct)}%`;
+                plan = `${t('s5h')} ${sesPctTxt}%`;
                 planLevel = ses.level || 'ok';
             } else if (wk) {
-                plan = `${t('week')} ${fmtPct(wk.pct)}%`;
+                plan = `${t('week')} ${wkPctTxt}%`;
                 planLevel = wk.level || 'ok';
             }
         } else if (!S.data && !S.error) {
@@ -1971,7 +2149,7 @@
             if (S.error) { tone = 'error'; mainLevel = 'danger'; }
             plan = t('freeCap');
         } else {
-            main = ses ? `${t('s5h')} ${fmtPct(ses.pct)}%` : `${t('s5h')} --%`;
+            main = `${t('s5h')} ${sesPctTxt}%`;
             if (S.error) {
                 sub = t('failedShort');
                 tone = 'error';
@@ -1980,13 +2158,24 @@
             }
             mainLevel = S.error ? 'danger' : (ses?.level || 'ok');
             if (wk) {
-                plan = `${t('week')} ${fmtPct(wk.pct)}%`;
+                plan = `${t('week')} ${wkPctTxt}%`;
                 planLevel = wk.level || 'ok';
             } else if (v?.tier && TIER_LABEL[v.tier]) {
                 plan = TIER_LABEL[v.tier];
             } else {
                 plan = `${t('week')} --%`;
             }
+        }
+
+        /* 状态切换（空闲 / 生成中 / 完成 / 加载 / 出错）时文字带轻微模糊上浮交替；计时、计数等同状态更新不动 */
+        const phase = `${S.mode}|${!S.data && !S.error ? 'L' : ''}|${S.error ? 'E' : ''}|${v?.isFree ? 'F' : ''}`;
+        const phaseChanged = Boolean(u.phase) && u.phase !== phase;
+        u.phase = phase;
+        if (phaseChanged) {
+            play(u.metaLeft, KF_SWAP_IN, { duration: 280 });
+            play(u.metaRight, KF_SWAP_IN, { duration: 280, delay: 40, fill: 'backwards' });
+        } else if (tone === 'delta' && u.sub.dataset.tone !== 'delta') {
+            play(u.sub, KF_SWAP_IN, { duration: 300 });
         }
 
         setText(u.main, main);

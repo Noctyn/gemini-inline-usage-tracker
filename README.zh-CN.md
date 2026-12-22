@@ -4,7 +4,7 @@
 
 **在 Google Gemini 输入框下方直接显示额度用量与重置倒计时**
 
-[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.8.1-red?logo=greasyfork)](https://greasyfork.org/zh-CN/scripts/603683-gemini-inline-usage-tracker)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.0-red?logo=greasyfork)](https://greasyfork.org/zh-CN/scripts/603683-gemini-inline-usage-tracker)
 [![Direct Install](https://img.shields.io/badge/Direct%20Install-一键安装脚本-37a77c?logo=tampermonkey&logoColor=white)](https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Gemini%20Web-4285F4?logo=google&logoColor=white)](https://gemini.google.com)
@@ -50,6 +50,7 @@
 - **融入原生界面**
   - 直接取 Gemini 页面的主题色和圆角，深浅色切换自动同步，宽度也会跟着输入框变化。
   - 按页面或浏览器语言自动显示中文或英文。
+  - 数字变化时滚动计数，展开面板时卡片依次浮现、进度条从零长到当前值；状态切换和刷新成功也有细小的过渡。都跟随系统的「减少动态效果」设置。
 
 - **悬停详情面板**
   - 5 小时会话和 7 天周限额左右排开（窄屏自动改单列），不透明背景不会把底下的输入框透出来。
