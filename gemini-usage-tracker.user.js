@@ -2,7 +2,7 @@
 // @name         Gemini Inline Usage Tracker
 // @name:zh-CN   Gemini 网页端用量监测与额度显示
 // @namespace    usage-tracker-of-gemini
-// @version      2.9.0
+// @version      2.9.1
 // @description  Native-styled inline usage & quota tracker beneath Gemini input: multi-account isolation, 5-hour/weekly usage, reset countdowns, consumption pacing, and real-time generation metrics.
 // @description:zh-CN 输入框下方的原生风格额度追踪条：精准支持多账号隔离检测，动态等宽与双列紧凑面板，无闪烁平滑挂载，5 小时 / 每周用量、重置倒计时、消耗节奏预测，并在生成回复时实时反馈耗时、字数与本次消耗。
 // @homepageURL  https://github.com/Noctyn/gemini-inline-usage-tracker
@@ -29,7 +29,7 @@
     const lang = /^zh/i.test(document.documentElement.lang || navigator.language || '') ? 'zh' : 'en';
     const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
-    const VERSION = '2.9.0';
+    const VERSION = '2.9.1';
     const ID = 'gut';
     const SID = 'gut-style';
     const CFG = {
@@ -518,20 +518,9 @@
                 const html = await res.text();
                 if (myGen !== S.fetchGen) return S.data;
 
-                let fullChunk = '';
-                for (const m of html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)) {
-                    const content = (m[1] || '').trim();
-                    if (!content.startsWith('{') || !content.includes('"chunk"')) continue;
-                    try {
-                        const parsed = JSON.parse(content);
-                        for (const ev of parsed.events || []) {
-                            if (ev.kind === 'chunk') fullChunk += ev.chunk;
-                        }
-                    } catch { /* 忽略非目标脚本 */ }
-                }
-                if (!fullChunk) throw new Error(`No chunk found in ${targetUrl}`);
-
-                const arr = JSON.parse(fullChunk);
+                const { items: arr, chunkLen, streamIds } = parseUsageChunks(html);
+                if (!chunkLen) throw new Error(`No chunk found in ${targetUrl}`);
+                if (!arr.length) throw new Error(`Failed to parse chunk JSON from ${targetUrl}`);
                 if (myGen !== S.fetchGen) return S.data;
 
                 let info = findUsageInfo(arr);
@@ -558,7 +547,8 @@
                         pagePath: location.pathname,
                         status: res.status,
                         htmlLen: html.length,
-                        chunkLen: fullChunk.length,
+                        chunkLen,
+                        streamIds,
                         foundInfo: false,
                         viewerNull: hasNullViewer,
                         badge,
@@ -589,7 +579,8 @@
                         pagePath: location.pathname,
                         status: res.status,
                         htmlLen: html.length,
-                        chunkLen: fullChunk.length,
+                        chunkLen,
+                        streamIds,
                         foundInfo: true,
                         viewerNull: false,
                         badge: detectPlanBadge(),
@@ -615,6 +606,168 @@
         return S.inflight;
     }
 
+    function repairAndParseJson(text) {
+        let cur = text;
+        for (let attempt = 0; attempt < 8; attempt++) {
+            try {
+                return JSON.parse(cur);
+            } catch (err) {
+                const m = String(err?.message || '').match(/Expected ',' or '\]' after array element in JSON at position (\d+)/);
+                if (!m) return null;
+                const pos = Number(m[1]);
+                if (!Number.isFinite(pos) || pos <= 0 || pos >= cur.length) return null;
+                cur = `${cur.slice(0, pos)},${cur.slice(pos)}`;
+            }
+        }
+        return null;
+    }
+
+    function extractBalancedObjects(text) {
+        const out = [];
+        let inStr = false;
+        let escaped = false;
+        let depth = 0;
+        let start = -1;
+
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (inStr) {
+                if (escaped) escaped = false;
+                else if (ch === '\\') escaped = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') {
+                inStr = true;
+                continue;
+            }
+            if (ch === '{') {
+                if (depth === 0) start = i;
+                depth++;
+            } else if (ch === '}') {
+                if (depth > 0) {
+                    depth--;
+                    if (depth === 0 && start !== -1) {
+                        const slice = text.slice(start, i + 1);
+                        const parsed = repairAndParseJson(slice);
+                        if (parsed && typeof parsed === 'object') out.push(parsed);
+                        start = -1;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    function extractObjectAroundKey(text, keyToken) {
+        const out = [];
+        let from = 0;
+        while (from < text.length) {
+            const idx = text.indexOf(keyToken, from);
+            if (idx === -1) break;
+            from = idx + keyToken.length;
+            let open = -1;
+            let depth = 0;
+            for (let i = idx - 1; i >= 0; i--) {
+                const ch = text[i];
+                if (ch === '}') depth++;
+                else if (ch === '{') {
+                    if (depth === 0) { open = i; break; }
+                    depth--;
+                }
+            }
+            if (open === -1) continue;
+            let inStr = false;
+            let escaped = false;
+            let d = 0;
+            for (let i = open; i < text.length; i++) {
+                const ch = text[i];
+                if (inStr) {
+                    if (escaped) escaped = false;
+                    else if (ch === '\\') escaped = true;
+                    else if (ch === '"') inStr = false;
+                    continue;
+                }
+                if (ch === '"') { inStr = true; continue; }
+                if (ch === '{') d++;
+                else if (ch === '}') {
+                    d--;
+                    if (d === 0) {
+                        const parsed = repairAndParseJson(text.slice(open, i + 1));
+                        if (parsed && typeof parsed === 'object') out.push(parsed);
+                        break;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    function parseChunkStream(text, chunks) {
+        const direct = repairAndParseJson(text);
+        if (direct != null) return Array.isArray(direct) ? direct : [direct];
+
+        const balanced = extractBalancedObjects(text);
+        if (balanced.length) return balanced;
+
+        const perChunk = [];
+        for (const c of chunks) {
+            const trimmed = c.replace(/^[\s,\[]+/, '').replace(/[\s,\]]+$/, '');
+            if (!trimmed) continue;
+            const p = repairAndParseJson(trimmed);
+            if (p != null) {
+                if (Array.isArray(p)) perChunk.push(...p);
+                else perChunk.push(p);
+            } else {
+                perChunk.push(...extractBalancedObjects(c));
+            }
+        }
+        if (perChunk.length) return perChunk;
+
+        return [
+            ...extractObjectAroundKey(text, '"pools"'),
+            ...extractObjectAroundKey(text, '"subscriptionTier"'),
+        ];
+    }
+
+    function parseUsageChunks(html) {
+        const streams = new Map();
+        let chunkLen = 0;
+
+        for (const m of html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)) {
+            const content = (m[1] || '').trim();
+            if (!content.startsWith('{') || !content.includes('"chunk"')) continue;
+            try {
+                const parsed = JSON.parse(content);
+                for (const ev of parsed.events || []) {
+                    if (ev.kind === 'chunk' && typeof ev.chunk === 'string') {
+                        const sid = typeof ev.id === 'string' && ev.id ? ev.id : '__default__';
+                        let list = streams.get(sid);
+                        if (!list) {
+                            list = [];
+                            streams.set(sid, list);
+                        }
+                        list.push(ev.chunk);
+                        chunkLen += ev.chunk.length;
+                    }
+                }
+            } catch { /* 忽略非目标脚本 */ }
+        }
+
+        const streamIds = [...streams.keys()].sort((a, b) => {
+            const au = /usage/i.test(a) ? 0 : 1;
+            const bu = /usage/i.test(b) ? 0 : 1;
+            return au - bu;
+        });
+
+        const items = [];
+        for (const sid of streamIds) {
+            const chunks = streams.get(sid);
+            items.push(...parseChunkStream(chunks.join(''), chunks));
+        }
+        return { items, chunkLen, streamIds };
+    }
+
     function predictRunOut(pct, elapsedMs, resetAt, windowMs) {
         if (pct < 3 || pct >= 100) return null;
         const minRatio = windowMs <= CFG.sessionWindowMs ? 0.05 : 0.02;
@@ -634,7 +787,7 @@
         if (/TIER_?2|ULTRA/.test(raw)) return 'ULTRA';
         if (/TIER_?1|PRO/.test(raw)) return 'PRO';
         if (/(?:^|_)LITE(?:_|$)|PLUS/.test(raw)) return 'PLUS';
-        if (/FREE|BASIC(?:_?USER)?/.test(raw)) return 'FREE';
+        if (/FREE|BASIC(?:_?USER)?|TIER_?0/.test(raw)) return 'FREE';
         return null;
     }
 
@@ -642,28 +795,31 @@
         const visited = new Set();
         const parentOf = new Map();
 
-        const search = (node, requirePools) => {
+        const search = (node, mode) => {
             if (!node || typeof node !== 'object' || visited.has(node)) return null;
             visited.add(node);
             if (Array.isArray(node.pools)) {
-                const ok = requirePools
-                    ? node.pools.length > 0
-                    : ('subscriptionTier' in node || 'advancedSettings' in node);
+                const ok = mode === 'metrics'
+                    ? node.pools.some((p) => p && typeof p.percentageUsed === 'number')
+                    : mode === 'nonempty'
+                        ? node.pools.length > 0
+                        : ('subscriptionTier' in node || 'advancedSettings' in node);
                 if (ok) return node;
             }
             for (const val of Object.values(node)) {
                 if (val && typeof val === 'object') parentOf.set(val, node);
-                const found = search(val, requirePools);
+                const found = search(val, mode);
                 if (found) return found;
             }
             return null;
         };
 
-        let found = search(root, true);
-        if (!found) {
+        let found = null;
+        for (const mode of ['metrics', 'nonempty', 'any']) {
             visited.clear();
             parentOf.clear();
-            found = search(root, false);
+            found = search(root, mode);
+            if (found) break;
         }
         if (!found) return null;
 
@@ -748,7 +904,7 @@
         if (!tier) {
             tier = parsedTier === 'PRO' && data.tierHint === 'PLUS' ? 'PLUS' : parsedTier || data.tierHint || null;
         }
-        if (pools.length > 0 && tier === 'FREE') tier = null;
+        if (pools.length > 0 && tier === 'FREE' && !/^TIER_?0$/i.test(String(data.subscriptionTier || ''))) tier = null;
 
         const pool = (type, windowMs) => {
             const p = pools.find((x) => x?.poolType === type);
@@ -923,7 +1079,8 @@
 #gut:not(.is-open) .gut-strip:active { background-color: var(--gut-state-press); }
 #gut.is-open .gut-strip { background-color: transparent; }
 
-.input-area-container.is-zero-state #gut .gut-strip::before { display: none; }
+.input-area-container.is-zero-state #gut .gut-strip::before,
+body.zero-state-theme #gut .gut-strip::before { display: none; }
 
 /* 整数像素 scaleY(0.75 -> 1) 避免 3px/4px 切换导致的布局抖动与亚像素模糊 */
 #gut .gut-bar {
@@ -940,7 +1097,8 @@
     transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, box-shadow 0.3s ease;
 }
 #gut[data-theme="dark"] .gut-bar { background: rgba(255, 255, 255, 0.15); }
-.input-area-container.is-zero-state #gut:not(.is-generating) .gut-bar { box-shadow: none; }
+.input-area-container.is-zero-state #gut:not(.is-generating) .gut-bar,
+body.zero-state-theme #gut:not(.is-generating) .gut-bar { box-shadow: none; }
 #gut .gut-strip:hover .gut-bar,
 #gut.is-open .gut-bar,
 #gut.is-generating .gut-bar {
@@ -1031,7 +1189,8 @@
     text-shadow: 0 0 6px var(--gut-strip-bg), 0 0 12px var(--gut-strip-bg);
     white-space: nowrap;
 }
-.input-area-container.is-zero-state #gut .gut-meta { text-shadow: none; }
+.input-area-container.is-zero-state #gut .gut-meta,
+body.zero-state-theme #gut .gut-meta { text-shadow: none; }
 #gut .gut-meta-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 #gut .gut-meta-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 45%; }
 
@@ -1874,14 +2033,26 @@
         for (const trash of clone.querySelectorAll('mat-icon, svg, [aria-hidden="true"], .mat-mdc-button-touch-target')) {
             trash.remove();
         }
-        return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+        return (clone.textContent || '')
+            .replace(/\b(?:keyboard_arrow_down|expand_more|arrow_drop_down)\b/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
 
     function detectCurrentModel(force = false) {
         const now = Date.now();
         if (!force && now - S.modelCheckAt < 2000) return;
         S.modelCheckAt = now;
-        const btn = $('button.input-area-switch, [data-test-id="bard-mode-menu-button"], bard-mode-switcher button, [data-test-id="model-selector"]');
+        const btn = $([
+            'button.input-area-switch',
+            '[data-test-id="bard-mode-menu-button"]',
+            'bard-mode-switcher button',
+            '[data-test-id="model-selector"]',
+            'button[aria-label*="已选模型"]',
+            'button[aria-label*="模式选择器"]',
+            'button[aria-label*="Selected model" i]',
+            'button[aria-label*="mode picker" i]',
+        ].join(', '));
         const txt = extractCleanText(btn) || (btn?.innerText ?? btn?.textContent)?.replace(/\s+/g, ' ').trim();
         if (txt && txt.length <= 32 && txt !== S.currentModel) S.currentModel = txt;
     }
@@ -2243,7 +2414,10 @@
             return msgs.length ? msgs[msgs.length - 1] : null;
         }
         const nodes = document.querySelectorAll('message-content');
-        return nodes.length ? nodes[nodes.length - 1] : null;
+        if (nodes.length) return nodes[nodes.length - 1];
+        const fallback = [...document.querySelectorAll('[data-test-id*="model-response"], [data-message-author-role="model"], .markdown-main-panel')]
+            .filter((el) => !el.closest('#gut, form'));
+        return fallback.length ? fallback[fallback.length - 1] : null;
     }
 
     function getTextSig(txt) {
@@ -2389,10 +2563,41 @@
 
     /* ───────────────────────── 挂载与轻量化监听 ───────────────────────── */
 
+    function getBgLuminance(el) {
+        if (!el) return null;
+        const bg = getComputedStyle(el).backgroundColor;
+        const m = bg && bg.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+        if (!m) return null;
+        const alpha = m[4] === undefined ? 1 : Number(m[4]);
+        if (alpha < 0.1) return null;
+        return 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3]);
+    }
+
     function syncTheme() {
         if (!S.ui) return;
-        const has = (c) => document.body?.classList.contains(c) || document.documentElement.classList.contains(c);
-        const dark = has('dark-theme') ? true : has('light-theme') ? false : matchMedia('(prefers-color-scheme: dark)').matches;
+        const html = document.documentElement;
+        const body = document.body;
+        const attrTheme = (html?.getAttribute('data-theme') || body?.getAttribute('data-theme') || '').toLowerCase();
+        const has = (c) => body?.classList.contains(c) || html?.classList.contains(c);
+
+        let dark = null;
+        if (attrTheme === 'dark' || attrTheme === 'light') {
+            dark = attrTheme === 'dark';
+        } else if (has('dark-theme')) {
+            dark = true;
+        } else if (has('light-theme')) {
+            dark = false;
+        } else {
+            const lum = getBgLuminance(body) ?? getBgLuminance(html);
+            if (lum != null) {
+                dark = lum < 128;
+            } else {
+                const scheme = (getComputedStyle(html).colorScheme || (body ? getComputedStyle(body).colorScheme : '') || '').toLowerCase();
+                if (scheme === 'dark' || scheme === 'light') dark = scheme === 'dark';
+                else dark = matchMedia('(prefers-color-scheme: dark)').matches;
+            }
+        }
+
         const v = dark ? 'dark' : 'light';
         if (S.ui.root.dataset.theme !== v) S.ui.root.dataset.theme = v;
     }
@@ -2455,20 +2660,49 @@
     function setupThemeObserver() {
         if (S.themeObserver) return;
         S.themeObserver = new MutationObserver(syncTheme);
-        S.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        const opts = { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] };
+        S.themeObserver.observe(document.documentElement, opts);
         if (document.body) {
-            S.themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            S.themeObserver.observe(document.body, opts);
         }
     }
 
     function findAnchor() {
+        // 1. 兼容旧版 Angular 架构（如 Notebooks 或未灰度页面）
         const v2 = $('input-area-v2');
-        if (!v2 || !v2.isConnected) return null;
-        const editor = v2.querySelector('rich-textarea, .ql-editor, [contenteditable="true"]');
-        if (!editor) return null;
-        const rect = v2.getBoundingClientRect();
-        if (rect.width < 200 || rect.height < 20) return null;
-        return v2;
+        if (v2 && v2.isConnected) {
+            const editor = v2.querySelector('rich-textarea, .ql-editor, [contenteditable="true"]');
+            const rect = v2.getBoundingClientRect();
+            if (editor && rect.width >= 200 && rect.height >= 20) return v2;
+        }
+
+        // 2. 适配新版 React/StyleX 架构（<form> + [contenteditable="true"]）
+        const editors = [...document.querySelectorAll('[data-test-id="prompt-input"], rich-textarea, .ql-editor, [contenteditable="true"]')].filter(
+            (el) => el.isConnected && !el.closest('#gut, [role="dialog"], [aria-modal="true"]'),
+        );
+        if (!editors.length) return null;
+
+        const editor =
+            editors.find((el) => el.matches('[data-test-id="prompt-input"]')) ||
+            editors.find((el) => el.closest('form')) ||
+            editors[0];
+        const maxH = Math.max(260, window.innerHeight * 0.55);
+        const candidates = [];
+        const form = editor.closest('form');
+        if (form) {
+            candidates.push(form);
+            if (form.parentElement) candidates.push(form.parentElement);
+        }
+        let p = editor.parentElement;
+        for (let i = 0; i < 6 && p && p !== document.body; i++) {
+            if (!candidates.includes(p)) candidates.push(p);
+            p = p.parentElement;
+        }
+        for (const el of candidates) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width >= 200 && rect.height >= 20 && rect.height <= maxH) return el;
+        }
+        return null;
     }
 
     function place() {
@@ -2476,11 +2710,23 @@
         const root = S.ui?.root;
         if (!a?.isConnected || !root) return;
 
-        const container = a.closest('.input-area-container') || a.parentElement;
-        if (!container) return;
-
         const rect = a.getBoundingClientRect();
         if (rect.width < 200 || rect.height < 20) return;
+
+        let insertAfter = a;
+        const maxH = Math.max(300, window.innerHeight * 0.6);
+        while (insertAfter.parentElement && insertAfter.parentElement !== document.body) {
+            const parent = insertAfter.parentElement;
+            const cs = getComputedStyle(parent);
+            const isRowFlex = cs.display.includes('flex') && cs.flexDirection.startsWith('row');
+            if (!isRowFlex) break;
+            const pr = parent.getBoundingClientRect();
+            if (pr.height > maxH) break;
+            insertAfter = parent;
+        }
+
+        const container = a.closest('.input-area-container') || insertAfter.parentElement;
+        if (!container) return;
 
         S.areaContainer = container;
         const w = Math.round(rect.width);
@@ -2492,8 +2738,8 @@
         const toggle = container.querySelector('chat-spark-toggle');
         if (toggle?.parentNode === container) {
             if (toggle.previousElementSibling !== root) container.insertBefore(root, toggle);
-        } else if (a.nextElementSibling !== root) {
-            a.insertAdjacentElement('afterend', root);
+        } else if (insertAfter.nextElementSibling !== root) {
+            insertAfter.insertAdjacentElement('afterend', root);
         }
 
         root.classList.add('is-ready');
