@@ -1,0 +1,16 @@
+{
+  "name": "gemini-inline-usage-tracker",
+  "version": "2.9.1",
+  "private": true,
+  "type": "module",
+  "description": "Native-styled inline usage & quota tracker beneath Gemini input.",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run build && node --check gemini-usage-tracker.user.js && npm test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

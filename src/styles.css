@@ -1,0 +1,785 @@
+#gut, #gut * { box-sizing: border-box; }
+#gut {
+    --gut-text: var(--gem-sys-color--on-surface, var(--gem-sys-color-on-surface, #1f1f1f));
+    --gut-text-2: var(--gem-sys-color--on-surface-variant, var(--gem-sys-color-on-surface-variant, #444746));
+    --gut-text-3: var(--gem-sys-color--outline, var(--gem-sys-color-outline, #747775));
+    --gut-panel-bg: var(--gem-sys-color--surface-container-lowest, var(--gem-sys-color-surface-container-lowest, #ffffff));
+    --gut-surface: var(--gem-sys-color--surface-container, var(--gem-sys-color-surface-container, #f0f4f9));
+    --gut-surface-high: var(--gem-sys-color--surface-container-low, var(--gem-sys-color-surface-container-low, #f8fafd));
+    --gut-track: rgba(31, 31, 31, 0.085);
+    --gut-state: rgba(31, 31, 31, 0.055);
+    --gut-state-press: rgba(31, 31, 31, 0.105);
+    --gut-border: rgba(15, 23, 42, 0.09);
+    --gut-card-border: rgba(15, 23, 42, 0.065);
+    --gut-card-border-hover: rgba(15, 23, 42, 0.12);
+    --gut-shadow: 0 12px 34px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+    --gut-primary: var(--gem-sys-color--primary, var(--gem-sys-color-primary, #0b57d0));
+    --gut-primary-end: #4285f4;
+    --gut-primary-bg: var(--gem-sys-color--primary-container, var(--gem-sys-color-primary-container, #d3e3fd));
+    --gut-primary-on-bg: var(--gem-sys-color--on-primary-container, var(--gem-sys-color-on-primary-container, #0842a0));
+    --gut-ok-dot: #188038;
+    --gut-warn: #e37400;   --gut-warn-end: #f9ab00;   --gut-warn-t: #b06000;   --gut-warn-bg: rgba(249, 171, 0, 0.14);
+    --gut-danger: #d93025; --gut-danger-end: #ea4335; --gut-danger-t: #b3261e; --gut-danger-bg: rgba(217, 48, 37, 0.12);
+
+    --gut-card: #f6f8fc;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, var(--gut-surface-high));
+    --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #faf9f9));
+    --gut-strip-sub: #5f6368;
+
+    width: 100%;
+    max-width: var(--gut-w, 760px);
+    margin: 6px auto 2px;
+    padding: 0;
+    position: relative;
+    z-index: 50;
+    text-align: left;
+    font-family: 'Google Sans Flex', 'Google Sans Text', 'Google Sans', 'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1), transform 0.25s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.25s;
+}
+#gut.is-ready {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition: opacity 0.25s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.25s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
+}
+#gut.is-open {
+    z-index: 1000 !important;
+}
+#gut[data-theme="dark"] {
+    --gut-text: var(--gem-sys-color--on-surface, var(--gem-sys-color-on-surface, #e3e3e3));
+    --gut-text-2: var(--gem-sys-color--on-surface-variant, var(--gem-sys-color-on-surface-variant, #c4c7c5));
+    --gut-text-3: var(--gem-sys-color--outline, var(--gem-sys-color-outline, #8e918f));
+    --gut-surface: var(--gem-sys-color--surface-container, var(--gem-sys-color-surface-container, #1e1f20));
+    --gut-surface-high: var(--gem-sys-color--surface-container-high, var(--gem-sys-color-surface-container-high, #282a2c));
+    --gut-panel-bg: #232528;
+    --gut-panel-bg: color-mix(in srgb, var(--gut-surface) 45%, var(--gut-surface-high));
+    --gut-track: rgba(255, 255, 255, 0.10);
+    --gut-state: rgba(255, 255, 255, 0.065);
+    --gut-state-press: rgba(255, 255, 255, 0.12);
+    --gut-border: rgba(255, 255, 255, 0.10);
+    --gut-card-border: rgba(255, 255, 255, 0.07);
+    --gut-card-border-hover: rgba(255, 255, 255, 0.13);
+    --gut-shadow: 0 16px 42px rgba(0, 0, 0, 0.60), 0 4px 12px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --gut-primary: var(--gem-sys-color--primary, var(--gem-sys-color-primary, #a8c7fa));
+    --gut-primary-end: #8ab4f8;
+    --gut-primary-bg: var(--gem-sys-color--primary-container, var(--gem-sys-color-primary-container, #1f3760));
+    --gut-primary-on-bg: var(--gem-sys-color--on-primary-container, var(--gem-sys-color-on-primary-container, #d3e3fd));
+    --gut-ok-dot: #81c995;
+    --gut-warn: #fbbc04;   --gut-warn-end: #fde293;   --gut-warn-t: #fdd663;   --gut-warn-bg: rgba(253, 214, 99, 0.14);
+    --gut-danger: #ea4335; --gut-danger-end: #f6aea9; --gut-danger-t: #f28b82; --gut-danger-bg: rgba(242, 139, 130, 0.15);
+    --gut-card: #2b2d31;
+    --gut-card: color-mix(in srgb, var(--gut-primary) 5%, var(--gut-surface-high));
+    --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #131314));
+    --gut-strip-sub: #a8acab;
+}
+
+#gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
+#gut [data-level="warn"]   { --lv: var(--gut-warn);    --lv-end: var(--gut-warn-end);    --lv-t: var(--gut-warn-t);   --lv-bg: var(--gut-warn-bg); }
+#gut [data-level="danger"] { --lv: var(--gut-danger);  --lv-end: var(--gut-danger-end);  --lv-t: var(--gut-danger-t); --lv-bg: var(--gut-danger-bg); }
+
+#gut button { appearance: none; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+#gut svg { display: block; flex-shrink: 0; }
+#gut [hidden] { display: none !important; }
+#gut button:focus-visible, #gut a:focus-visible, #gut .gut-strip:focus-visible {
+    outline: 2px solid var(--gut-primary);
+    outline-offset: 2px;
+}
+
+#gut .gut-sr-only {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+/* ── 常驻条 ── */
+#gut .gut-strip {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 17px 8px;
+    margin: 0;
+    border-radius: 14px;
+    background-color: transparent;
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+/* 无边界柔雾托底：保留原生渐隐与输入框阴影，仅在文字与进度条区域羽化柔化底层正文 */
+#gut .gut-strip::before {
+    content: '';
+    position: absolute;
+    inset: -2px -14px -6px;
+    z-index: -1;
+    pointer-events: none;
+    background-color: color-mix(in srgb, var(--gut-strip-bg) 76%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 76%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(to bottom, transparent 0%, #000 26%, #000 76%, transparent 100%),
+        linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%);
+    mask-composite: intersect;
+}
+#gut:not(.is-open) .gut-strip:hover { background-color: var(--gut-state); }
+#gut:not(.is-open) .gut-strip:active { background-color: var(--gut-state-press); }
+#gut.is-open .gut-strip { background-color: transparent; }
+
+.input-area-container.is-zero-state #gut .gut-strip::before,
+body.zero-state-theme #gut .gut-strip::before { display: none; }
+
+/* 整数像素 scaleY(0.75 -> 1) 避免 3px/4px 切换导致的布局抖动与亚像素模糊 */
+#gut .gut-bar {
+    order: 2;
+    height: 4px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(31, 31, 31, 0.12);
+    box-shadow: 0 0 8px 2px color-mix(in srgb, var(--gut-strip-bg) 70%, transparent);
+    overflow: hidden;
+    position: relative;
+    transform: scaleY(0.75);
+    transform-origin: center;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, box-shadow 0.3s ease;
+}
+#gut[data-theme="dark"] .gut-bar { background: rgba(255, 255, 255, 0.15); }
+.input-area-container.is-zero-state #gut:not(.is-generating) .gut-bar,
+body.zero-state-theme #gut:not(.is-generating) .gut-bar { box-shadow: none; }
+#gut .gut-strip:hover .gut-bar,
+#gut.is-open .gut-bar,
+#gut.is-generating .gut-bar {
+    transform: scaleY(1);
+}
+#gut.is-generating .gut-bar {
+    box-shadow: 0 0 10px rgba(155, 114, 203, 0.35);
+}
+
+#gut .gut-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(90deg, var(--lv, var(--gut-primary)), var(--lv-end, var(--gut-primary)));
+    transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s ease;
+}
+
+#gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"] {
+    animation: gut-danger-pulse 2.2s ease-in-out infinite;
+}
+@keyframes gut-danger-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.66; }
+}
+
+#gut.is-generating .gut-fill {
+    width: 100% !important;
+    min-width: 0 !important;
+    opacity: 1 !important;
+    background: transparent;
+}
+#gut.is-generating .gut-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    background: linear-gradient(90deg, #4285f4 0%, #9b72cb 17.5%, #d96570 34%, #4285f4 50%, #9b72cb 67.5%, #d96570 84%, #4285f4 100%);
+    will-change: transform;
+    animation: gut-flow 1.6s linear infinite, gut-fade-in 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes gut-fade-in {
+    from { opacity: 0; }
+}
+@keyframes gut-flow {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+}
+
+#gut.is-done .gut-fill {
+    animation: gut-done-flash 0.7s cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes gut-done-flash {
+    0%   { filter: brightness(1); }
+    40%  { filter: brightness(1.45); }
+    100% { filter: brightness(1); }
+}
+
+#gut.is-loading:not(.is-generating) .gut-fill,
+#gut.is-loading .gut-row-fill {
+    width: 100% !important;
+    min-width: 0 !important;
+    opacity: 0.45 !important;
+    background: transparent;
+}
+#gut.is-loading:not(.is-generating) .gut-fill::after,
+#gut.is-loading .gut-row-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 200%;
+    background: linear-gradient(90deg, var(--gut-track) 0%, var(--gut-text-3) 25%, var(--gut-track) 50%, var(--gut-text-3) 75%, var(--gut-track) 100%);
+    will-change: transform;
+    animation: gut-flow 1.5s linear infinite;
+}
+
+#gut .gut-meta {
+    order: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.1px;
+    color: var(--gut-strip-sub);
+    text-shadow: 0 0 6px var(--gut-strip-bg), 0 0 12px var(--gut-strip-bg);
+    white-space: nowrap;
+}
+.input-area-container.is-zero-state #gut .gut-meta,
+body.zero-state-theme #gut .gut-meta { text-shadow: none; }
+#gut .gut-meta-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+#gut .gut-meta-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 45%; }
+
+#gut .gut-dot {
+    width: 3px; height: 3px; border-radius: 50%;
+    background: currentColor; opacity: 0.6; flex-shrink: 0;
+}
+
+#gut .gut-live-dot {
+    display: none;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: linear-gradient(135deg, #4285f4, #d96570);
+    flex-shrink: 0;
+    animation: gut-live-ring 1.3s ease-in-out infinite;
+}
+#gut.is-generating .gut-live-dot { display: inline-block; }
+@keyframes gut-live-ring {
+    0%, 100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(155, 114, 203, 0.5); }
+    50%      { transform: scale(1.1); box-shadow: 0 0 0 4px rgba(155, 114, 203, 0); }
+}
+@keyframes gut-pulse {
+    0%, 100% { transform: scale(0.85); opacity: 0.65; }
+    50%      { transform: scale(1.15); opacity: 1; }
+}
+
+#gut .gut-main {
+    color: var(--gut-text-2);
+    font-weight: 500;
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+}
+#gut .gut-strip:hover .gut-main, #gut.is-open .gut-main, #gut.is-generating .gut-main { color: var(--gut-text); }
+
+#gut .gut-main[data-level="warn"]   { color: var(--gut-warn-t); }
+#gut .gut-main[data-level="danger"] { color: var(--gut-danger-t); font-weight: 600; }
+
+#gut .gut-sub { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+#gut .gut-sub[data-tone="error"] { color: var(--gut-danger-t); font-weight: 500; }
+#gut .gut-sub[data-tone="delta"] { color: var(--gut-primary); font-weight: 500; }
+
+#gut .gut-plan {
+    color: var(--gut-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    transition: color 0.15s ease;
+}
+#gut .gut-strip:hover .gut-plan, #gut.is-open .gut-plan { color: var(--gut-text); }
+#gut .gut-plan[data-level="warn"]   { color: var(--gut-warn-t); font-weight: 500; }
+#gut .gut-plan[data-level="danger"] { color: var(--gut-danger-t); font-weight: 600; }
+
+#gut .gut-chevron {
+    color: var(--gut-strip-sub);
+    opacity: 0.85;
+    transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s ease, color 0.15s ease;
+}
+#gut .gut-strip:hover .gut-chevron { opacity: 1; color: var(--gut-text-2); }
+#gut.is-open .gut-chevron { transform: rotate(180deg); opacity: 1; color: var(--gut-text); }
+#gut.is-pinned .gut-chevron { color: var(--gut-primary); }
+
+/* ── 悬浮面板：紧贴常驻条上方完全遮住输入框底边圆角，同时保持弹性浮出动效 ── */
+#gut .gut-panel {
+    position: absolute;
+    left: 0; right: 0; width: auto;
+    bottom: 100%;
+    overflow: visible;
+    padding: 15px 16px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    background: var(--gut-panel-bg);
+    border: 1px solid var(--gut-border);
+    border-radius: 20px;
+    box-shadow: var(--gut-shadow);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform-origin: bottom center;
+    transform: translateY(6px) scale(0.985);
+    transition: opacity 0.16s cubic-bezier(0.2, 0, 0, 1), transform 0.22s cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 0.22s;
+    z-index: 1001;
+}
+#gut.is-open .gut-panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    transition: opacity 0.18s cubic-bezier(0.05, 0.7, 0.1, 1), transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
+}
+#gut:not(.is-open) .gut-panel, #gut:not(.is-open) .gut-panel * {
+    pointer-events: none !important;
+}
+#gut .gut-panel::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; top: 100%;
+    height: 16px;
+}
+
+#gut .gut-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+}
+#gut .gut-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+#gut .gut-head-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    background: rgba(66, 133, 244, 0.08);
+    background: linear-gradient(135deg, rgba(66, 133, 244, 0.10), rgba(155, 114, 203, 0.10));
+    flex-shrink: 0;
+}
+#gut[data-theme="dark"] .gut-head-icon {
+    background: linear-gradient(135deg, rgba(168, 199, 250, 0.12), rgba(155, 114, 203, 0.14));
+}
+#gut .gut-gemini-logo { width: 20px; height: 20px; display: block; object-fit: contain; }
+#gut .gut-sparkle-fallback { color: var(--gut-primary); }
+#gut .gut-head-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+#gut .gut-head-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+#gut .gut-title { font-size: 14.5px; line-height: 19px; font-weight: 600; letter-spacing: -0.15px; color: var(--gut-text); flex-shrink: 0; }
+
+#gut .gut-tier {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.25px;
+    flex-shrink: 0;
+    background: var(--gut-state);
+    border: 1px solid var(--gut-card-border);
+    color: var(--gut-text-2);
+}
+#gut .gut-tier[data-tier="PLUS"] {
+    background: rgba(0, 123, 131, 0.10);
+    border-color: rgba(0, 123, 131, 0.20);
+    color: #007b83;
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="PLUS"] {
+    background: rgba(120, 217, 236, 0.14);
+    border-color: rgba(120, 217, 236, 0.22);
+    color: #78d9ec;
+}
+#gut .gut-tier[data-tier="PRO"] {
+    background: var(--gut-primary-bg);
+    border-color: rgba(11, 87, 208, 0.14);
+    color: var(--gut-primary-on-bg);
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="PRO"] {
+    border-color: rgba(138, 180, 248, 0.22);
+}
+#gut .gut-tier[data-tier="ULTRA"],
+#gut .gut-tier[data-tier="ULTRA_LITE"] {
+    background: linear-gradient(135deg, rgba(66, 133, 244, 0.12), rgba(155, 114, 203, 0.16), rgba(217, 101, 112, 0.12));
+    border-color: rgba(155, 114, 203, 0.25);
+    color: #6b4aa8;
+}
+#gut[data-theme="dark"] .gut-tier[data-tier="ULTRA"],
+#gut[data-theme="dark"] .gut-tier[data-tier="ULTRA_LITE"] {
+    background: linear-gradient(135deg, rgba(138, 180, 248, 0.16), rgba(155, 114, 203, 0.24), rgba(242, 139, 130, 0.14));
+    border-color: rgba(203, 182, 240, 0.26);
+    color: #d7c7f7;
+}
+
+#gut .gut-account {
+    max-width: 100%;
+    font-size: 11.5px;
+    line-height: 14px;
+    color: var(--gut-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#gut .gut-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-right: -5px; }
+
+#gut .gut-icon-btn {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--gut-text-2);
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+#gut .gut-icon-btn:hover { background: var(--gut-state); color: var(--gut-text); }
+#gut .gut-icon-btn:active { background: var(--gut-state-press); transform: scale(0.93); }
+
+#gut .gut-pin svg { transform: rotate(35deg); transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1); }
+#gut .gut-pin[aria-pressed="true"] {
+    background: var(--gut-primary-bg);
+    color: var(--gut-primary-on-bg);
+    box-shadow: inset 0 0 0 1px rgba(11, 87, 208, 0.15);
+}
+#gut[data-theme="dark"] .gut-pin[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.24);
+}
+#gut .gut-pin[aria-pressed="true"] svg { transform: rotate(0deg); }
+
+#gut .gut-refresh[aria-busy="true"] { opacity: 0.8; }
+#gut .gut-refresh[aria-busy="true"] svg { animation: gut-spin 0.75s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@keyframes gut-spin { to { transform: rotate(360deg); } }
+
+/* ── 用量卡片：双列紧凑网格 + 精致边框与层级 ── */
+#gut .gut-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-height: max(120px, calc(100dvh - 220px));
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+#gut .gut-rows::-webkit-scrollbar {
+    display: none;
+}
+#gut .gut-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 13px 14px 12px;
+    border-radius: 15px;
+    background: var(--gut-card);
+    border: 1px solid var(--gut-card-border);
+    transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+#gut .gut-row:hover {
+    border-color: var(--gut-card-border-hover);
+}
+#gut .gut-row:only-child {
+    grid-column: 1 / -1;
+}
+#gut .gut-row[data-level="warn"] {
+    background: color-mix(in srgb, var(--gut-warn) 4%, var(--gut-card));
+    border-color: color-mix(in srgb, var(--gut-warn) 26%, var(--gut-card-border));
+}
+#gut .gut-row[data-level="danger"] {
+    background: color-mix(in srgb, var(--gut-danger) 5%, var(--gut-card));
+    border-color: color-mix(in srgb, var(--gut-danger) 30%, var(--gut-card-border));
+}
+#gut .gut-row[data-reset="soon"] {
+    border-color: var(--gut-warn);
+}
+@supports (border-color: color-mix(in srgb, orange 55%, transparent)) {
+    #gut .gut-row[data-reset="soon"] {
+        border-color: color-mix(in srgb, var(--gut-warn) 58%, transparent);
+    }
+}
+
+#gut .gut-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+#gut .gut-row-title-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+}
+#gut .gut-row-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 17px;
+    color: var(--gut-text);
+}
+#gut .gut-row-sub-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 5px;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--gut-text-3);
+}
+#gut .gut-row-win { font-weight: 400; }
+#gut .gut-row-elapsed {
+    font-weight: 400;
+    opacity: 0.9;
+    transition: color 0.2s ease;
+}
+#gut .gut-row[data-pace="fast"] .gut-row-elapsed {
+    color: var(--gut-warn-t);
+    font-weight: 500;
+    opacity: 1;
+}
+
+#gut .gut-row-pct {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 1px;
+    padding: 2px 8px;
+    margin: -2px -8px -2px 0;
+    border-radius: 8px;
+    background: var(--lv-bg, transparent);
+    color: var(--lv-t, var(--gut-text));
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s, background-color 0.3s;
+}
+#gut .gut-row-pct-num {
+    font-size: 22px;
+    line-height: 24px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+}
+#gut .gut-row[data-free="1"] .gut-row-pct-num {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--gut-primary);
+}
+#gut .gut-row-pct-unit {
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 500;
+    opacity: 0.65;
+}
+
+#gut .gut-row-track {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--gut-track);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+#gut[data-theme="dark"] .gut-row-track {
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+#gut .gut-row-fill {
+    height: 100%;
+    width: 0;
+    max-width: 100%;
+    border-radius: 999px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(90deg, var(--lv, var(--gut-primary)), var(--lv-end, var(--gut-primary)));
+    transition: width 0.55s cubic-bezier(0.2, 0, 0, 1), min-width 0.3s ease, opacity 0.25s ease, background-color 0.3s;
+}
+#gut .gut-row-tick {
+    position: absolute;
+    top: -3px; bottom: -3px;
+    width: 2.5px;
+    border-radius: 999px;
+    background: var(--gut-text-2);
+    box-shadow: 0 0 0 2px var(--gut-card);
+    opacity: 0.75;
+    transform: translateX(-1.25px);
+    transition: left 0.55s cubic-bezier(0.2, 0, 0, 1), width 0.15s ease, opacity 0.15s ease, background-color 0.2s ease;
+}
+#gut .gut-row[data-pace="fast"] .gut-row-tick {
+    background: var(--gut-warn);
+    opacity: 1;
+}
+#gut .gut-row-tick::after {
+    content: '';
+    position: absolute;
+    top: -4px; bottom: -4px;
+    left: -6px; right: -6px;
+}
+#gut .gut-row-tick:hover {
+    width: 3.5px;
+    transform: translateX(-1.75px);
+    opacity: 1;
+}
+
+#gut .gut-row-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--gut-text-3);
+}
+#gut .gut-row-reset {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 16px;
+}
+#gut .gut-row-reset span:first-child {
+    color: var(--gut-text-2);
+    font-weight: 500;
+}
+#gut .gut-row[data-reset="soon"] .gut-row-reset span:first-child {
+    color: var(--gut-warn-t);
+}
+
+#gut .gut-row-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    align-self: flex-start;
+    padding: 4px 9px;
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 500;
+    background: var(--gut-warn-bg);
+    border: 1px solid rgba(227, 116, 0, 0.18);
+    color: var(--gut-warn-t);
+}
+#gut .gut-row-hint[data-tone="danger"] {
+    background: var(--gut-danger-bg);
+    border-color: rgba(217, 48, 37, 0.22);
+    color: var(--gut-danger-t);
+}
+
+/* ── 面板底部 ── */
+#gut .gut-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: -2px;
+    padding-top: 11px;
+    border-top: 1px solid var(--gut-card-border);
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--gut-text-3);
+}
+#gut .gut-foot-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+
+#gut .gut-status, #gut .gut-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+#gut .gut-status {
+    margin-left: -10px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#gut .gut-status:hover { background: var(--gut-state); color: var(--gut-text); }
+#gut .gut-status:active, #gut .gut-link:active { transform: scale(0.97); }
+
+#gut .gut-status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--gut-ok-dot);
+    flex-shrink: 0;
+    transition: background-color 0.2s ease;
+}
+#gut.is-loading .gut-status-dot {
+    background: var(--gut-primary);
+    animation: gut-pulse 1.2s ease-in-out infinite;
+}
+#gut .gut-status[data-error="1"] { color: var(--gut-danger-t); }
+#gut .gut-status[data-error="1"] .gut-status-dot { background: var(--gut-danger); animation: none; }
+#gut .gut-status[data-synced="1"] .gut-status-dot { animation: gut-synced 0.7s cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes gut-synced {
+    0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gut-ok-dot) 55%, transparent); transform: scale(1.35); }
+    100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--gut-ok-dot) 0%, transparent); transform: scale(1); }
+}
+
+#gut .gut-last-reply {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--gut-primary-bg);
+    color: var(--gut-primary-on-bg);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#gut .gut-link {
+    margin-right: 0;
+    color: var(--gut-primary);
+    background: rgba(11, 87, 208, 0.06);
+    background: color-mix(in srgb, var(--gut-primary) 8%, transparent);
+    font-weight: 500;
+    flex-shrink: 0;
+}
+#gut .gut-link svg {
+    transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
+#gut .gut-link:hover {
+    background: var(--gut-primary-bg);
+    color: var(--gut-primary-on-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+    #gut .gut-link:hover svg { transform: translate(1.5px, -1.5px); }
+}
+
+@media (max-width: 580px) {
+    #gut .gut-rows { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+    #gut .gut-strip { padding: 7px 15px 8px; }
+    #gut .gut-panel { left: 0; right: 0; padding: 14px 14px 12px; border-radius: 18px; }
+}
+@media (max-width: 460px) {
+    #gut .gut-sub, #gut .gut-sub-dot { display: none !important; }
+    #gut .gut-meta-right { max-width: 52%; }
+}
+@media (max-width: 360px) {
+    #gut .gut-account, #gut .gut-last-reply { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
+    #gut.is-generating .gut-fill::after,
+    #gut.is-generating .gut-live-dot,
+    #gut.is-loading .gut-fill::after,
+    #gut.is-loading .gut-row-fill::after,
+    #gut.is-loading .gut-status-dot,
+    #gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"],
+    #gut .gut-status[data-synced="1"] .gut-status-dot,
+    #gut.is-done .gut-fill { animation: none !important; }
+}

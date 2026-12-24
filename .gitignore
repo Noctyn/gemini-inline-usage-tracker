@@ -4,3 +4,5 @@
 __pycache__/
 .patchright-cli/
 .workbuddy/
+node_modules/
+

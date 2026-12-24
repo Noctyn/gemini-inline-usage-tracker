@@ -4,7 +4,7 @@
 
 **Shows your Gemini usage limits and reset countdown right below the chat input.**
 
-[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.0-red?logo=greasyfork)](https://greasyfork.org/scripts/603683-gemini-inline-usage-tracker)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.1-red?logo=greasyfork)](https://greasyfork.org/scripts/603683-gemini-inline-usage-tracker)
 [![Direct Install](https://img.shields.io/badge/Direct%20Install-1--Click%20Install-37a77c?logo=tampermonkey&logoColor=white)](https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Gemini%20Web-4285F4?logo=google&logoColor=white)](https://gemini.google.com)
@@ -90,6 +90,20 @@ To keep requests light and avoid rate limits:
 - **Minimal footprint**: Uses `@grant none` and `@noframes`, requires no extra permissions, and limits DOM observation to the input container after mounting.
 - **Keyboard and accessibility**: Supports `Enter`, `Space`, and `Esc`, standard ARIA progressbar/dialog attributes, and `prefers-reduced-motion`.
 - **Debugging**: If usage fails to load or the tier looks wrong, run `__gutDebug()` in DevTools on `gemini.google.com` and include the output in an issue.
+
+---
+
+## 🛠️ Development
+
+Source lives under `src/` and bundles into the root [`gemini-usage-tracker.user.js`](./gemini-usage-tracker.user.js) (unminified, readable IIFE) via `esbuild`.
+
+```bash
+npm install
+npm run build   # bundle src/ -> gemini-usage-tracker.user.js
+npm run watch   # rebuild on changes
+npm test        # run parser unit tests (node --test)
+npm run check   # build + syntax check + unit tests
+```
 
 ---
 

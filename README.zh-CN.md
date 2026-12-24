@@ -4,7 +4,7 @@
 
 **在 Google Gemini 输入框下方直接显示额度用量与重置倒计时**
 
-[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.0-red?logo=greasyfork)](https://greasyfork.org/zh-CN/scripts/603683-gemini-inline-usage-tracker)
+[![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-v2.9.1-red?logo=greasyfork)](https://greasyfork.org/zh-CN/scripts/603683-gemini-inline-usage-tracker)
 [![Direct Install](https://img.shields.io/badge/Direct%20Install-一键安装脚本-37a77c?logo=tampermonkey&logoColor=white)](https://raw.githubusercontent.com/Noctyn/gemini-inline-usage-tracker/main/gemini-usage-tracker.user.js)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Gemini%20Web-4285F4?logo=google&logoColor=white)](https://gemini.google.com)
@@ -90,6 +90,20 @@
 - **权限与范围**：声明 `@grant none` 和 `@noframes`，不需要额外权限，挂载后只监听输入区。
 - **键盘与辅助功能**：支持 `Enter` / `Space` / `Esc` 操作、ARIA 进度条属性和 `prefers-reduced-motion`。
 - **排查问题**：如果数据没刷出来或等级识别不对，可以在 `gemini.google.com` 控制台运行 `__gutDebug()`，把输出贴到 Issue 里方便排查。
+
+---
+
+## 🛠️ 开发与构建
+
+源码位于 `src/`，通过 `esbuild` 打包为根目录的单文件 [`gemini-usage-tracker.user.js`](./gemini-usage-tracker.user.js)（不压缩，保持可读）。改代码请直接改 `src/` 里的文件再构建。
+
+```bash
+npm install
+npm run build   # 打包 src/ -> gemini-usage-tracker.user.js
+npm run watch   # 监听改动自动重打
+npm test        # 运行解析单测（node --test）
+npm run check   # 打包 + 语法检查 + 单测
+```
 
 ---
 
